@@ -20,20 +20,18 @@ FUNÇÃO PRINCIPAL
 ========================================
 */
 
-export async function analisarFace(frontal, esquerda, direita){
+export async function analisarImagem(imagem){
 
-if(!frontal || !esquerda || !direita){
-throw new Error("As três fotos são obrigatórias")
+if(!imagem){
+throw new Error("A foto é obrigatória")
 }
 
-if(typeof frontal !== "string" || typeof esquerda !== "string" || typeof direita !== "string"){
+if(typeof imagem !== "string"){
 throw new Error("Formato de imagem inválido")
 }
 
 const payload = {
-frontal,
-esquerda,
-direita
+imagem
 }
 
 

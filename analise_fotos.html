@@ -90,8 +90,12 @@ display:none;
 
 <script type="module">
 
+import { requireAuth } from "./js/guard.js"
 import { compressImage, blobToBase64, validateImage } from "./js/imageTools.js"
 import { analisarImagem } from "./js/analiseIA.js"
+
+// [SEGURANÇA] Garante que o usuário está logado
+await requireAuth()
 
 const video = document.getElementById("video")
 const preview = document.getElementById("preview")

@@ -46,6 +46,9 @@ email citext,
 
 data_nascimento date,
 
+tem_alergia boolean default false,
+alergia_descricao text,
+
 status text not null
 check (status in ('ativo','bloqueado','anonimizado'))
 default 'ativo',

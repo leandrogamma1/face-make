@@ -65,7 +65,11 @@ Nova análise
 
 <script type="module">
 
+import { requireAuth } from "./js/guard.js"
 import { saveAnalise } from "./js/analises.js"
+
+// [SEGURANÇA] Garante que o usuário está logado
+await requireAuth()
 
 const container = document.getElementById("resultado")
 const btnNovaAnalise = document.getElementById("btnNovaAnalise")

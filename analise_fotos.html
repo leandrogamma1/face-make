@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="pt-br">
+
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<title>Nova análise facial</title>
+
+<link rel="stylesheet" href="css/style.css">
+
+<style>
+
+.camera-box{
+border:2px dashed #ccc;
+padding:14px;
+border-radius:10px;
+text-align:center;
+margin-top:15px;
+background:#fff;
+}
+
+.actions{
+display:grid;
+grid-template-columns:1fr 1fr;
+gap:10px;
+margin-top:10px;
+}
+
+video{
+width:100%;
+border-radius:10px;
+margin-top:10px;
+display:none;
+}
+
+.preview{
+width:100%;
+border-radius:10px;
+margin-top:10px;
+display:none;
+object-fit:cover;
+max-height:320px;
+}
+
+.hidden-file{
+display:none;
+}
+
+</style>
+
+</head>
+
+<body>
+
+<header class="topbar">
+<strong>Nova análise facial</strong>
+<a href="dashboard.html">Voltar</a>
+</header>
+
+<main class="card">
+
+<p>Capture uma foto <strong>sem maquiagem</strong>.</p>
+
+<div class="camera-box">
+
+<div class="actions">
+
+<button id="btnCamera">Abrir câmera</button>
+
+<button id="btnGaleria">Escolher galeria</button>
+
+<input class="hidden-file" type="file" accept="image/*" id="fileGaleria">
+
+</div>
+
+<video id="video" autoplay playsinline></video>
+
+<button id="btnFoto" style="display:none">Tirar foto</button>
+
+<img id="preview" class="preview">
+
+</div>
+
+<button id="btnContinuar">Continuar análise</button>
+
+<p id="msg"></p>
+
+</main>
+
+<script type="module">
+
+import { compressImage, blobToBase64, validateImage } from "./js/imageTools.js"
+import { analisarImagem } from "./js/analiseIA.js"
+
+const video = document.getElementById("video")
+const preview = document.getElementById("preview")
+
+const btnCamera = document.getElementById("btnCamera")
+const btnFoto = document.getElementById("btnFoto")
+const btnGaleria = document.getElementById("btnGaleria")
+
+const fileGaleria = document.getElementById("fileGaleria")
+
+const btnContinuar = document.getElementById("btnContinuar")
+
+const msg = document.getElementById("msg")
+
+let stream = null
+let capturedBlob = null
+let processing = false
+
+
+/* ============================
+ABRIR CAMERA
+============================ */
+
+btnCamera.onclick = async ()=>{
+
+msg.textContent=""
+
+if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+msg.textContent="Seu navegador não suporta câmera."
+return
+}
+
+try{
+
+stream = await navigator.mediaDevices.getUserMedia({
+video:{facingMode:"environment"}
+})
+
+video.srcObject = stream
+
+video.style.display="block"
+
+btnFoto.style.display="block"
+
+await video.play()
+
+}catch(err){
+
+msg.textContent="Erro ao abrir câmera: "+err.message
+
+}
+
+}
+
+
+/* ============================
+CAPTURAR FOTO
+============================ */
+
+btnFoto.onclick = ()=>{
+
+if(video.videoWidth===0){
+msg.textContent="Câmera inicializando..."
+return
+}
+
+const canvas = document.createElement("canvas")
+
+canvas.width = video.videoWidth
+canvas.height = video.videoHeight
+
+const ctx = canvas.getContext("2d")
+
+ctx.drawImage(video,0,0)
+
+canvas.toBlob((blob)=>{
+
+if(!blob){
+msg.textContent="Erro ao capturar imagem."
+return
+}
+
+capturedBlob = blob
+
+const url = URL.createObjectURL(blob)
+
+preview.src = url
+preview.style.display="block"
+
+preview.onload=()=>{
+URL.revokeObjectURL(url)
+}
+
+msg.textContent="Foto capturada!"
+
+/* fechar camera */
+
+if(stream){
+stream.getTracks().forEach(track=>track.stop())
+}
+
+video.style.display="none"
+
+},"image/jpeg",0.92)
+
+}
+
+
+/* ============================
+GALERIA
+============================ */
+
+btnGaleria.onclick = ()=>{
+
+fileGaleria.value=""
+
+fileGaleria.click()
+
+}
+
+fileGaleria.onchange = ()=>{
+
+const file = fileGaleria.files[0]
+
+if(!file)return
+
+try{
+
+validateImage(file)
+
+}catch(err){
+
+msg.textContent=err.message
+
+return
+}
+
+capturedBlob=file
+
+const url = URL.createObjectURL(file)
+
+preview.src=url
+
+preview.style.display="block"
+
+preview.onload=()=>{
+URL.revokeObjectURL(url)
+}
+
+msg.textContent="Imagem carregada."
+
+}
+
+
+/* ============================
+ENVIAR PARA IA
+============================ */
+
+btnContinuar.onclick = async ()=>{
+
+msg.textContent=""
+
+if(processing)return
+
+processing=true
+
+btnContinuar.disabled=true
+
+try{
+
+if(!capturedBlob){
+
+msg.textContent="Tire ou selecione uma foto primeiro."
+
+return
+
+}
+
+msg.textContent="Comprimindo imagem..."
+
+const compressed = await compressImage(capturedBlob)
+
+msg.textContent="Convertendo imagem..."
+
+const base64 = await blobToBase64(compressed)
+
+msg.textContent="Enviando para IA..."
+
+const resultado = await analisarImagem(base64)
+
+console.log("Resultado IA:",resultado)
+
+sessionStorage.setItem(
+"analise_resultado",
+JSON.stringify(resultado)
+)
+
+msg.textContent="Análise concluída!"
+
+window.location.href="analise_resultado.html"
+
+}catch(err){
+
+console.error(err)
+
+msg.textContent="Erro: "+err.message
+
+}finally{
+
+btnContinuar.disabled=false
+processing=false
+
+}
+
+}
+
+</script>
+
+</body>
+</html>

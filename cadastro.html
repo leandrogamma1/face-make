@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Cadastro</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <main class="card">
+    <h1>Criar conta</h1>
+
+    <label for="nome">Nome</label>
+    <input id="nome" type="text" autocomplete="name" />
+
+    <label for="email">Email</label>
+    <input id="email" type="email" autocomplete="email" />
+
+    <label for="senha">Senha</label>
+    <input id="senha" type="password" autocomplete="new-password" />
+    <small class="hint">Use pelo menos 8 caracteres.</small>
+
+    <button id="btnCadastrar">Cadastrar</button>
+    <p id="msg" role="status" aria-live="polite"></p>
+
+    <a href="login.html">Já tenho conta</a>
+  </main>
+
+  <script type="module">
+    import { signUp } from "./js/auth.js";
+
+    const msg = document.getElementById("msg");
+    const btn = document.getElementById("btnCadastrar");
+
+    function setLoading(isLoading) {
+      btn.disabled = isLoading;
+      btn.textContent = isLoading ? "Cadastrando..." : "Cadastrar";
+    }
+
+    document.getElementById("btnCadastrar").addEventListener("click", async () => {
+      msg.textContent = "";
+      setLoading(true);
+
+      try {
+        const nome = document.getElementById("nome").value.trim();
+        const email = document.getElementById("email").value.trim();
+        const senha = document.getElementById("senha").value;
+
+        if (!nome || !email || !senha) {
+          msg.textContent = "Preencha nome, email e senha.";
+          return;
+        }
+
+        if (senha.length < 8) {
+          msg.textContent = "A senha deve ter pelo menos 8 caracteres.";
+          return;
+        }
+
+        const { user } = (await signUp(email, senha, nome)).data ?? {};
+        // Dependendo da config do Supabase, pode exigir confirmação de email
+        msg.textContent = user
+          ? "Cadastro criado! Agora faça login."
+          : "Cadastro criado! Verifique seu email para confirmar a conta (se solicitado).";
+
+        setTimeout(() => (window.location.href = "login.html"), 900);
+      } catch (e) {
+        msg.textContent = e?.message ?? "Erro no cadastro.";
+      } finally {
+        setLoading(false);
+      }
+    });
+  </script>
+</body>
+</html>

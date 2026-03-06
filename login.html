@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Login</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <main class="card">
+    <h1>Entrar</h1>
+
+    <label for="email">Email</label>
+    <input id="email" type="email" autocomplete="email" />
+
+    <label for="senha">Senha</label>
+    <input id="senha" type="password" autocomplete="current-password" />
+
+    <button id="btnLogin">Entrar</button>
+    <p id="msg" role="status" aria-live="polite"></p>
+
+    <div class="actions">
+      <a href="cadastro.html">Criar conta</a>
+      <button id="btnEsqueci" class="linkbtn" type="button">Esqueci minha senha</button>
+    </div>
+  </main>
+
+  <script type="module">
+    import { signIn, requestPasswordReset } from "./js/auth.js";
+
+    const msg = document.getElementById("msg");
+    const btnLogin = document.getElementById("btnLogin");
+    const btnEsqueci = document.getElementById("btnEsqueci");
+
+    function setLoading(isLoading) {
+      btnLogin.disabled = isLoading;
+      btnLogin.textContent = isLoading ? "Entrando..." : "Entrar";
+    }
+
+    btnLogin.addEventListener("click", async () => {
+      msg.textContent = "";
+      setLoading(true);
+      try {
+        const email = document.getElementById("email").value.trim();
+        const senha = document.getElementById("senha").value;
+
+        if (!email || !senha) {
+          msg.textContent = "Informe email e senha.";
+          return;
+        }
+
+        await signIn(email, senha);
+        window.location.href = "dashboard.html";
+      } catch (e) {
+        msg.textContent = e?.message ?? "Erro no login.";
+      } finally {
+        setLoading(false);
+      }
+    });
+
+    btnEsqueci.addEventListener("click", async () => {
+      msg.textContent = "";
+      try {
+        const email = document.getElementById("email").value.trim();
+        if (!email) {
+          msg.textContent = "Digite seu email acima para receber o link de recuperação.";
+          return;
+        }
+
+        // Para reset de senha, o Supabase abre o app no redirectTo.
+        // Depois criamos uma página reset.html (M1.1) para definir a nova senha.
+        const redirectTo = `${window.location.origin}/reset.html`;
+        await requestPasswordReset(email, redirectTo);
+
+        msg.textContent = "Link de recuperação enviado! Verifique seu email.";
+      } catch (e) {
+        msg.textContent = e?.message ?? "Não foi possível enviar o link de recuperação.";
+      }
+    });
+  </script>
+</body>
+</html>

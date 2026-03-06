@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Detalhe do Cliente</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+<header class="topbar">
+  <strong>Detalhe do cliente</strong>
+  <a href="cliente_lista.html">Voltar</a>
+</header>
+
+<main class="card">
+
+  <div id="alerta"></div>
+
+  <label for="nome">Nome</label>
+  <input id="nome" />
+
+  <label for="email">Email</label>
+  <input id="email" type="email" />
+
+  <label for="telefone">Telefone</label>
+  <input id="telefone" />
+
+  <label>
+    <input id="temAlergia" type="checkbox" />
+    Tem alergia?
+  </label>
+
+  <label for="alergia">Descrição da alergia</label>
+  <input id="alergia" />
+
+  <label for="status">Status</label>
+  <select id="status">
+    <option value="ativo">ativo</option>
+    <option value="bloqueado">bloqueado</option>
+    <option value="anonimizado">anonimizado</option>
+  </select>
+
+  <button id="btnSalvar" type="button">Salvar alterações</button>
+
+  <p id="msg" role="status" aria-live="polite"></p>
+
+</main>
+
+<script type="module">
+
+import { requireRole } from "./js/guard.js";
+import { getCliente, updateCliente } from "./js/clientes.js";
+
+
+// [SEGURANÇA]
+// verifica acesso
+const profile = await requireRole(["admin","maquiadora","secretaria"]);
+if (!profile) return;
+
+
+const params = new URLSearchParams(window.location.search);
+const id = params.get("id");
+
+const msg = document.getElementById("msg");
+const alerta = document.getElementById("alerta");
+const btn = document.getElementById("btnSalvar");
+
+const chkAlergia = document.getElementById("temAlergia");
+const campoAlergia = document.getElementById("alergia");
+
+
+// [MELHORIA]
+// função centralizada para mostrar alerta
+function renderAlerta(temAlergia, descricao){
+
+  alerta.innerHTML = "";
+
+  const p = document.createElement("p");
+  const strong = document.createElement("strong");
+
+  if(temAlergia){
+
+    strong.textContent = "⚠ ALERTA DE ALERGIA: ";
+    p.style.color = "red";
+
+    const span = document.createElement("span");
+    span.textContent = descricao || "descrição não informada";
+
+    p.appendChild(strong);
+    p.appendChild(span);
+
+  } else {
+
+    strong.textContent = "✔ Sem alergia informada";
+    p.appendChild(strong);
+
+  }
+
+  alerta.appendChild(p);
+}
+
+
+// [UX]
+// limpa campo se desmarcar
+chkAlergia.addEventListener("change", () => {
+
+  if(!chkAlergia.checked){
+    campoAlergia.value = "";
+  }
+
+});
+
+
+
+if (!id) {
+
+  msg.textContent = "ID do cliente não informado.";
+  btn.disabled = true;
+
+} else {
+
+  try {
+
+    const c = await getCliente(id);
+
+    if(!c){
+      msg.textContent = "Cliente não encontrado.";
+      btn.disabled = true;
+      return;
+    }
+
+    document.getElementById("nome").value = c.nome ?? "";
+    document.getElementById("email").value = c.email ?? "";
+    document.getElementById("telefone").value = c.telefone ?? "";
+
+    chkAlergia.checked = !!c.tem_alergia;
+    campoAlergia.value = c.alergia_descricao ?? "";
+
+    document.getElementById("status").value = c.status ?? "ativo";
+
+    renderAlerta(c.tem_alergia, c.alergia_descricao);
+
+  } catch (e) {
+
+    msg.textContent = e?.message ?? "Erro ao carregar cliente.";
+    btn.disabled = true;
+
+  }
+
+}
+
+
+btn.addEventListener("click", async () => {
+
+  msg.textContent = "";
+  btn.disabled = true;
+
+  try {
+
+    const temAlergia = chkAlergia.checked;
+    const alergia = campoAlergia.value.trim();
+
+    const payload = {
+
+      nome: document.getElementById("nome").value.trim(),
+
+      email:
+        document.getElementById("email").value.trim() || null,
+
+      telefone:
+        document.getElementById("telefone").value.trim() || null,
+
+      tem_alergia: temAlergia,
+
+      alergia_descricao:
+        temAlergia
+          ? (alergia || null)
+          : null,
+
+      status:
+        document.getElementById("status").value
+
+    };
+
+
+    if (!payload.nome) {
+
+      msg.textContent = "Nome é obrigatório.";
+      return;
+
+    }
+
+
+    const updated =
+      await updateCliente(id, payload);
+
+
+    renderAlerta(
+      updated.tem_alergia,
+      updated.alergia_descricao
+    );
+
+
+    msg.textContent = "Salvo com sucesso.";
+
+  } catch (e) {
+
+    msg.textContent =
+      e?.message ??
+      "Erro ao salvar alterações.";
+
+  } finally {
+
+    btn.disabled = false;
+
+  }
+
+});
+
+</script>
+
+</body>
+</html>

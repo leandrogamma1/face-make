@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Redefinir senha</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <main class="card">
+    <h1>Redefinir senha</h1>
+
+    <p class="hint">
+      Digite sua nova senha abaixo.
+    </p>
+
+    <label for="senha1">Nova senha</label>
+    <input id="senha1" type="password" autocomplete="new-password" />
+
+    <label for="senha2">Confirmar nova senha</label>
+    <input id="senha2" type="password" autocomplete="new-password" />
+
+    <button id="btnSalvar">Salvar nova senha</button>
+    <p id="msg" role="status" aria-live="polite"></p>
+
+    <a href="login.html">Voltar para o login</a>
+  </main>
+
+  <script type="module">
+    import { getSession, updatePassword } from "./js/auth.js";
+
+    const msg = document.getElementById("msg");
+    const btn = document.getElementById("btnSalvar");
+
+    function setLoading(isLoading) {
+      btn.disabled = isLoading;
+      btn.textContent = isLoading ? "Salvando..." : "Salvar nova senha";
+    }
+
+    // Garante que existe sessão para reset
+    (async () => {
+      try {
+        const session = await getSession();
+        if (!session) {
+          msg.textContent = "Abra este link novamente pelo email de recuperação.";
+        }
+      } catch (e) {
+        msg.textContent = "Não foi possível validar o link. Tente novamente.";
+      }
+    })();
+
+    btn.addEventListener("click", async () => {
+      msg.textContent = "";
+      setLoading(true);
+
+      try {
+        const s1 = document.getElementById("senha1").value;
+        const s2 = document.getElementById("senha2").value;
+
+        if (!s1 || !s2) {
+          msg.textContent = "Preencha os dois campos.";
+          return;
+        }
+        if (s1.length < 8) {
+          msg.textContent = "A senha deve ter pelo menos 8 caracteres.";
+          return;
+        }
+        if (s1 !== s2) {
+          msg.textContent = "As senhas não conferem.";
+          return;
+        }
+
+        await updatePassword(s1);
+        msg.textContent = "Senha atualizada com sucesso! Redirecionando...";
+        setTimeout(() => (window.location.href = "login.html"), 900);
+      } catch (e) {
+        msg.textContent = e?.message ?? "Não foi possível atualizar a senha.";
+      } finally {
+        setLoading(false);
+      }
+    });
+  </script>
+</body>
+</html>

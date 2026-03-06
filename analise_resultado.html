@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="pt-br">
+
+<head>
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<title>Resultado da análise</title>
+
+<link rel="stylesheet" href="css/style.css">
+
+<style>
+
+.result-box{
+background:#fff;
+border-radius:10px;
+padding:16px;
+margin-top:14px;
+border:1px solid #ddd;
+}
+
+.result-item{
+margin-bottom:10px;
+}
+
+.result-label{
+font-weight:bold;
+}
+
+.sugestoes{
+background:#f7f7f7;
+padding:12px;
+border-radius:8px;
+margin-top:10px;
+}
+
+.empty{
+text-align:center;
+padding:20px;
+color:#666;
+}
+
+</style>
+
+</head>
+
+<body>
+
+<header class="topbar">
+<strong>Resultado da análise</strong>
+<a href="dashboard.html">Voltar</a>
+</header>
+
+<main class="card">
+
+<div id="resultado"></div>
+
+<button id="btnNovaAnalise" type="button">
+Nova análise
+</button>
+
+</main>
+
+
+<script type="module">
+
+import { saveAnalise } from "./js/analises.js"
+
+const container = document.getElementById("resultado")
+const btnNovaAnalise = document.getElementById("btnNovaAnalise")
+
+
+/*
+========================================
+FUNÇÃO: ler resultado salvo pela IA
+========================================
+*/
+
+function getStoredResult(){
+
+try{
+
+const data = sessionStorage.getItem("analise_resultado")
+
+if(!data) return null
+
+return JSON.parse(data)
+
+}catch(err){
+
+console.error("Erro ao ler resultado da análise:",err)
+
+return null
+
+}
+
+}
+
+
+/*
+========================================
+FUNÇÃO: sanitizar texto
+(evita XSS vindo da IA)
+========================================
+*/
+
+function safeText(value){
+
+if(value === undefined || value === null) return "não identificado"
+
+return String(value)
+.replace(/</g,"&lt;")
+.replace(/>/g,"&gt;")
+
+}
+
+
+/*
+========================================
+FUNÇÃO: renderizar resultado
+========================================
+*/
+
+function renderResultado(resultado){
+
+if(!resultado){
+
+container.innerHTML = `
+<div class="empty">
+Nenhum resultado encontrado.
+</div>
+`
+
+return
+}
+
+const sugestoes = resultado.sugestoes || {}
+
+const confianca = resultado.nivel_confianca
+? Math.round(resultado.nivel_confianca * 100) + "%"
+: "não identificado"
+
+
+container.innerHTML = `
+
+<div class="result-box">
+
+<div class="result-item">
+<span class="result-label">Tipo de pele:</span>
+${safeText(resultado.tipo_pele)}
+</div>
+
+<div class="result-item">
+<span class="result-label">Subtom:</span>
+${safeText(resultado.subtom)}
+</div>
+
+<div class="result-item">
+<span class="result-label">Formato do rosto:</span>
+${safeText(resultado.formato_rosto)}
+</div>
+
+<div class="result-item">
+<span class="result-label">Oleosidade:</span>
+${safeText(resultado.oleosidade)}
+</div>
+
+<div class="result-item">
+<span class="result-label">Linhas de expressão:</span>
+${safeText(resultado.linhas_expressao)}
+</div>
+
+<div class="result-item">
+<span class="result-label">Nível de confiança:</span>
+${confianca}
+</div>
+
+<div class="sugestoes">
+
+<strong>Sugestões de maquiagem</strong>
+
+<ul>
+
+<li>Base: ${safeText(sugestoes.cores_base)}</li>
+
+<li>Blush: ${safeText(sugestoes.cores_blush)}</li>
+
+<li>Batom: ${safeText(sugestoes.cores_batom)}</li>
+
+<li>Destaque: ${safeText(sugestoes.destaque)}</li>
+
+</ul>
+
+</div>
+
+</div>
+
+`
+
+}
+
+
+/*
+========================================
+FUNÇÃO: salvar análise no banco
+========================================
+*/
+
+async function salvarAnalise(resultado){
+
+const clienteId = sessionStorage.getItem("cliente_id")
+
+if(!clienteId){
+
+console.warn("cliente_id não encontrado no sessionStorage")
+
+return
+
+}
+
+/*
+Evita salvar duas vezes
+*/
+
+const alreadySaved = sessionStorage.getItem("analise_salva")
+
+if(alreadySaved){
+
+return
+
+}
+
+try{
+
+await saveAnalise(clienteId, resultado)
+
+sessionStorage.setItem("analise_salva","true")
+
+console.log("Análise salva no banco com sucesso")
+
+}catch(err){
+
+console.error("Erro ao salvar análise no banco:",err)
+
+}
+
+}
+
+
+/*
+========================================
+INICIALIZAÇÃO DA PÁGINA
+========================================
+*/
+
+async function init(){
+
+const resultado = getStoredResult()
+
+renderResultado(resultado)
+
+if(resultado){
+
+await salvarAnalise(resultado)
+
+}
+
+}
+
+init()
+
+
+/*
+========================================
+BOTÃO NOVA ANÁLISE
+========================================
+*/
+
+btnNovaAnalise.addEventListener("click",()=>{
+
+sessionStorage.removeItem("analise_resultado")
+sessionStorage.removeItem("analise_salva")
+
+window.location.href = "analise_fotos.html"
+
+})
+
+</script>
+
+</body>
+
+</html>

@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Clientes</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+  <header class="topbar">
+    <strong>Clientes</strong>
+    <a href="dashboard.html">Voltar</a>
+  </header>
+
+  <main class="card">
+
+    <button id="btnNovo" type="button">+ Novo cliente</button>
+
+    <!-- [MELHORIA]
+         adiciona autocomplete off para evitar sugestões estranhas do navegador -->
+    <input id="busca" placeholder="Buscar por nome..." autocomplete="off" />
+
+    <div id="lista" class="grid"></div>
+
+    <p id="msg" role="status" aria-live="polite"></p>
+
+  </main>
+
+  <script type="module">
+
+    import { requireRole } from "./js/guard.js";
+    import { listClientes } from "./js/clientes.js";
+
+    const lista = document.getElementById("lista");
+    const msg = document.getElementById("msg");
+    const busca = document.getElementById("busca");
+
+    // [SEGURANÇA]
+    // garante que apenas staff acesse esta página
+    const profile = await requireRole(["admin","maquiadora","secretaria"]);
+    if (!profile) return;
+
+    /**
+     * Renderiza lista de clientes
+     */
+    function render(items) {
+
+      lista.innerHTML = "";
+
+      if (!items.length) {
+
+        const p = document.createElement("p");
+        p.textContent = "Nenhum cliente cadastrado.";
+
+        lista.appendChild(p);
+        return;
+      }
+
+      for (const c of items) {
+
+        const card = document.createElement("div");
+        card.className = "cardlink";
+
+        const nome = document.createElement("strong");
+        nome.textContent = c.nome;
+
+        const contato = document.createElement("small");
+        contato.textContent =
+          `${c.email || ""} ${c.telefone ? " • " + c.telefone : ""}`;
+
+        const alergia = document.createElement("small");
+
+        // [MELHORIA]
+        // destaque visual para alergia
+        if (c.tem_alergia) {
+          alergia.textContent =
+            `⚠ ALERGIA — ${c.alergia_descricao || "descrição não informada"}`;
+          alergia.style.color = "red";
+        } else {
+          alergia.textContent = "✔ sem alergia";
+        }
+
+        card.appendChild(nome);
+        card.appendChild(document.createElement("br"));
+        card.appendChild(contato);
+        card.appendChild(document.createElement("br"));
+        card.appendChild(alergia);
+
+        card.addEventListener("click", () => {
+          window.location.href =
+            `cliente_detalhe.html?id=${encodeURIComponent(c.id)}`;
+        });
+
+        lista.appendChild(card);
+      }
+    }
+
+    let all = [];
+
+    try {
+
+      all = await listClientes();
+
+      render(all);
+
+    } catch (e) {
+
+      // [MELHORIA]
+      // mensagem de erro amigável
+      msg.textContent =
+        e?.message ?? "Erro ao carregar clientes.";
+
+    }
+
+    /**
+     * Busca cliente por nome
+     */
+    busca.addEventListener("input", () => {
+
+      const q = busca.value.trim().toLowerCase();
+
+      const filtered =
+        all.filter(x =>
+          (x.nome || "")
+            .toLowerCase()
+            .includes(q)
+        );
+
+      render(filtered);
+
+    });
+
+    /**
+     * Botão novo cliente
+     */
+    document
+      .getElementById("btnNovo")
+      .addEventListener("click", () => {
+
+        window.location.href = "cliente_novo.html";
+
+      });
+
+  </script>
+
+</body>
+</html>

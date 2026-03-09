@@ -27,6 +27,8 @@ export async function signIn(email, password) {
  * Logout
  */
 export async function signOut() {
+  // BOLT: Limpa cache ao sair para evitar que o próximo usuário veja dados do anterior
+  sessionStorage.removeItem("sb-profile-cache");
   const { error } = await supabase.auth.signOut();
   if (error) throw error;
 }
@@ -62,10 +64,28 @@ export async function updatePassword(newPassword) {
 /**
  * Busca o profile do usuário logado
  * (com "retry" para evitar falha intermitente logo após signup)
+ *
+ * BOLT: Implementado cache em sessionStorage para evitar múltiplas queries
+ * redundantes durante a navegação entre páginas (MPA).
  */
 export async function getMyProfile({ retries = 6, delayMs = 250 } = {}) {
   const session = await getSession();
   if (!session) return null;
+
+  // BOLT: Tenta recuperar do cache primeiro
+  const cached = sessionStorage.getItem("sb-profile-cache");
+  if (cached) {
+    try {
+      const profile = JSON.parse(cached);
+      // SEGURANÇA: Valida se o profile no cache pertence ao usuário logado
+      if (profile && profile.user_id === session.user.id) {
+        return profile;
+      }
+    } catch (e) {
+      console.warn("Erro ao ler cache de profile:", e);
+      sessionStorage.removeItem("sb-profile-cache");
+    }
+  }
 
   for (let i = 0; i < retries; i++) {
     const { data, error } = await supabase
@@ -75,7 +95,11 @@ export async function getMyProfile({ retries = 6, delayMs = 250 } = {}) {
       .maybeSingle();
 
     // maybeSingle() não estoura se não achar
-    if (!error && data) return data;
+    if (!error && data) {
+      // BOLT: Salva no cache para futuras chamadas nesta sessão
+      sessionStorage.setItem("sb-profile-cache", JSON.stringify(data));
+      return data;
+    }
 
     // se deu erro de RLS/permissão, não adianta retry
     if (error && !String(error.message || "").toLowerCase().includes("0 rows")) {

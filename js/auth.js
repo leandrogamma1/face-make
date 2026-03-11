@@ -29,6 +29,13 @@ export async function signIn(email, password) {
 export async function signOut() {
   const { error } = await supabase.auth.signOut();
   if (error) throw error;
+
+  // ⚡ BOLT: Limpa cache do profile ao sair
+  try {
+    sessionStorage.removeItem("sb-profile-cache");
+  } catch (e) {
+    console.warn("Não foi possível limpar o cache do profile:", e);
+  }
 }
 
 /**
@@ -62,10 +69,27 @@ export async function updatePassword(newPassword) {
 /**
  * Busca o profile do usuário logado
  * (com "retry" para evitar falha intermitente logo após signup)
+ *
+ * ⚡ BOLT: Implementado cache em sessionStorage para evitar requisições redundantes
+ * em cada navegação de página. Redução de latência estimada: ~200-500ms por página.
  */
 export async function getMyProfile({ retries = 6, delayMs = 250 } = {}) {
   const session = await getSession();
   if (!session) return null;
+
+  // ⚡ BOLT: Verifica cache antes de consultar o banco
+  try {
+    const cached = sessionStorage.getItem("sb-profile-cache");
+    if (cached) {
+      const profile = JSON.parse(cached);
+      // Valida se o profile no cache pertence ao usuário atual
+      if (profile && profile.user_id === session.user.id) {
+        return profile;
+      }
+    }
+  } catch (e) {
+    console.warn("Falha ao ler cache do profile:", e);
+  }
 
   for (let i = 0; i < retries; i++) {
     const { data, error } = await supabase
@@ -75,13 +99,18 @@ export async function getMyProfile({ retries = 6, delayMs = 250 } = {}) {
       .maybeSingle();
 
     // maybeSingle() não estoura se não achar
-    if (!error && data) return data;
+    if (!error && data) {
+      // ⚡ BOLT: Salva no cache após sucesso
+      try {
+        sessionStorage.setItem("sb-profile-cache", JSON.stringify(data));
+      } catch (e) {
+        console.warn("Falha ao salvar profile no cache:", e);
+      }
+      return data;
+    }
 
     // se deu erro de RLS/permissão, não adianta retry
     if (error && !String(error.message || "").toLowerCase().includes("0 rows")) {
-      // alguns erros vêm sem "0 rows"; então só retry se for "não encontrou"
-      // se for outro erro, explodimos
-      // (mantém debug saudável)
       throw error;
     }
 

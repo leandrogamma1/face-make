@@ -1,6 +1,8 @@
 // js/auth.js
 import { supabase } from "./supabase.js";
 
+export const PROFILE_CACHE_KEY = "sb-profile-cache";
+
 /**
  * Cria conta (role default = 'cliente' via trigger no banco)
  */
@@ -27,8 +29,20 @@ export async function signIn(email, password) {
  * Logout
  */
 export async function signOut() {
-  const { error } = await supabase.auth.signOut();
-  if (error) throw error;
+  try {
+    // [BOLT] Limpa cache de perfil ao sair (antes para garantir limpeza local)
+    try {
+      sessionStorage.removeItem(PROFILE_CACHE_KEY);
+    } catch (e) {
+      // ignora erro se storage estiver inacessível
+    }
+
+    const { error } = await supabase.auth.signOut();
+    if (error) throw error;
+  } catch (err) {
+    // Re-lança o erro do Supabase se necessário, mas garante que tentamos limpar o cache
+    throw err;
+  }
 }
 
 /**
@@ -67,6 +81,21 @@ export async function getMyProfile({ retries = 6, delayMs = 250 } = {}) {
   const session = await getSession();
   if (!session) return null;
 
+  // [BOLT] Tenta recuperar do cache para evitar RTT extra
+  // Performance: ~1 RTT economizado por navegação de página
+  try {
+    const cached = sessionStorage.getItem(PROFILE_CACHE_KEY);
+    if (cached) {
+      const profile = JSON.parse(cached);
+      // Garante que o profile no cache pertence ao usuário logado
+      if (profile && profile.user_id === session.user.id) {
+        return profile;
+      }
+    }
+  } catch (e) {
+    // se falhar leitura, segue fluxo normal
+  }
+
   for (let i = 0; i < retries; i++) {
     const { data, error } = await supabase
       .from("profiles")
@@ -75,7 +104,15 @@ export async function getMyProfile({ retries = 6, delayMs = 250 } = {}) {
       .maybeSingle();
 
     // maybeSingle() não estoura se não achar
-    if (!error && data) return data;
+    if (!error && data) {
+      // [BOLT] Salva no cache para futuras consultas
+      try {
+        sessionStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(data));
+      } catch (e) {
+        // ignora se storage estiver cheio
+      }
+      return data;
+    }
 
     // se deu erro de RLS/permissão, não adianta retry
     if (error && !String(error.message || "").toLowerCase().includes("0 rows")) {

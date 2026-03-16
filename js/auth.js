@@ -1,6 +1,8 @@
 // js/auth.js
 import { supabase } from "./supabase.js";
 
+export const PROFILE_CACHE_KEY = "sb-profile-cache";
+
 /**
  * Cria conta (role default = 'cliente' via trigger no banco)
  */
@@ -27,6 +29,9 @@ export async function signIn(email, password) {
  * Logout
  */
 export async function signOut() {
+  // [BOLT] Limpa cache antes de deslogar
+  sessionStorage.removeItem(PROFILE_CACHE_KEY);
+
   const { error } = await supabase.auth.signOut();
   if (error) throw error;
 }
@@ -67,6 +72,22 @@ export async function getMyProfile({ retries = 6, delayMs = 250 } = {}) {
   const session = await getSession();
   if (!session) return null;
 
+  // [BOLT] Performance Optimization:
+  // Check sessionStorage for cached profile first
+  try {
+    const cached = sessionStorage.getItem(PROFILE_CACHE_KEY);
+    if (cached) {
+      const parsed = JSON.parse(cached);
+      // Ensure cache belongs to the current user
+      if (parsed && parsed.user_id === session.user.id) {
+        return parsed;
+      }
+    }
+  } catch (e) {
+    // Silent fail for cache read
+    console.warn("[Bolt] Failed to read profile cache:", e);
+  }
+
   for (let i = 0; i < retries; i++) {
     const { data, error } = await supabase
       .from("profiles")
@@ -75,7 +96,16 @@ export async function getMyProfile({ retries = 6, delayMs = 250 } = {}) {
       .maybeSingle();
 
     // maybeSingle() não estoura se não achar
-    if (!error && data) return data;
+    if (!error && data) {
+      // [BOLT] Cache the profile for subsequent requests in this session
+      try {
+        sessionStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(data));
+      } catch (e) {
+        // Silent fail for cache write (e.g. quota exceeded)
+        console.warn("[Bolt] Failed to write profile cache:", e);
+      }
+      return data;
+    }
 
     // se deu erro de RLS/permissão, não adianta retry
     if (error && !String(error.message || "").toLowerCase().includes("0 rows")) {

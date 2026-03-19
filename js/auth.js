@@ -1,6 +1,8 @@
 // js/auth.js
 import { supabase } from "./supabase.js";
 
+export const PROFILE_CACHE_KEY = "sb-profile-cache";
+
 /**
  * Cria conta (role default = 'cliente' via trigger no banco)
  */
@@ -27,6 +29,8 @@ export async function signIn(email, password) {
  * Logout
  */
 export async function signOut() {
+  // [PERFORMANCE] Limpa cache local antes da chamada de rede para garantir estado consistente
+  sessionStorage.removeItem(PROFILE_CACHE_KEY);
   const { error } = await supabase.auth.signOut();
   if (error) throw error;
 }
@@ -62,10 +66,27 @@ export async function updatePassword(newPassword) {
 /**
  * Busca o profile do usuário logado
  * (com "retry" para evitar falha intermitente logo após signup)
+ *
+ * [PERFORMANCE] Utiliza sessionStorage para evitar múltiplas chamadas de rede (RTT)
+ * em cada navegação de página no modelo MPA.
  */
 export async function getMyProfile({ retries = 6, delayMs = 250 } = {}) {
   const session = await getSession();
   if (!session) return null;
+
+  // ⚡ [BOLT] Tenta recuperar do cache para ganho de performance (~1 RTT)
+  const cached = sessionStorage.getItem(PROFILE_CACHE_KEY);
+  if (cached) {
+    try {
+      const profile = JSON.parse(cached);
+      // Valida se o cache pertence ao usuário atual
+      if (profile && profile.user_id === session.user.id) {
+        return profile;
+      }
+    } catch (e) {
+      console.warn("Erro ao ler cache de perfil:", e);
+    }
+  }
 
   for (let i = 0; i < retries; i++) {
     const { data, error } = await supabase
@@ -75,7 +96,16 @@ export async function getMyProfile({ retries = 6, delayMs = 250 } = {}) {
       .maybeSingle();
 
     // maybeSingle() não estoura se não achar
-    if (!error && data) return data;
+    if (!error && data) {
+      // ⚡ [BOLT] Salva no cache após busca bem-sucedida
+      try {
+        sessionStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(data));
+      } catch (e) {
+        // Ignora erro de quota excedida, mas mantém o fluxo
+        console.warn("Falha ao salvar perfil no cache:", e);
+      }
+      return data;
+    }
 
     // se deu erro de RLS/permissão, não adianta retry
     if (error && !String(error.message || "").toLowerCase().includes("0 rows")) {

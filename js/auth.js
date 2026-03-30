@@ -23,10 +23,14 @@ export async function signIn(email, password) {
   return data;
 }
 
+export const PROFILE_CACHE_KEY = "sb-profile-cache";
+
 /**
  * Logout
  */
 export async function signOut() {
+  // Limpa cache antes de sair para garantir consistência
+  sessionStorage.removeItem(PROFILE_CACHE_KEY);
   const { error } = await supabase.auth.signOut();
   if (error) throw error;
 }
@@ -61,11 +65,26 @@ export async function updatePassword(newPassword) {
 
 /**
  * Busca o profile do usuário logado
- * (com "retry" para evitar falha intermitente logo após signup)
+ * (com "retry" para evitar falha intermitente logo após signup e cache em sessionStorage)
  */
 export async function getMyProfile({ retries = 6, delayMs = 250 } = {}) {
   const session = await getSession();
   if (!session) return null;
+
+  // Tenta recuperar do cache para evitar RTT desnecessário
+  const cached = sessionStorage.getItem(PROFILE_CACHE_KEY);
+  if (cached) {
+    try {
+      const profile = JSON.parse(cached);
+      // Valida se o profile no cache pertence ao usuário logado
+      if (profile && profile.user_id === session.user.id) {
+        return profile;
+      }
+    } catch (e) {
+      console.warn("Erro ao ler cache de profile:", e);
+      sessionStorage.removeItem(PROFILE_CACHE_KEY);
+    }
+  }
 
   for (let i = 0; i < retries; i++) {
     const { data, error } = await supabase
@@ -75,7 +94,16 @@ export async function getMyProfile({ retries = 6, delayMs = 250 } = {}) {
       .maybeSingle();
 
     // maybeSingle() não estoura se não achar
-    if (!error && data) return data;
+    if (!error && data) {
+      // [BOLT] Cacheia o resultado para próximas chamadas (~1 RTT de economia)
+      try {
+        sessionStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(data));
+      } catch (e) {
+        // Ignora erro de quota do storage, mas loga se necessário
+        console.warn("Não foi possível salvar profile no sessionStorage:", e);
+      }
+      return data;
+    }
 
     // se deu erro de RLS/permissão, não adianta retry
     if (error && !String(error.message || "").toLowerCase().includes("0 rows")) {

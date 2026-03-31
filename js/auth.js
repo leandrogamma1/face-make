@@ -1,6 +1,10 @@
 // js/auth.js
 import { supabase } from "./supabase.js";
 
+// [BOLT] Chave para cache do profile no sessionStorage
+// Reduz latência de rede em ~1 RTT por carregamento de página
+export const PROFILE_CACHE_KEY = "sb-profile-cache";
+
 /**
  * Cria conta (role default = 'cliente' via trigger no banco)
  */
@@ -27,6 +31,9 @@ export async function signIn(email, password) {
  * Logout
  */
 export async function signOut() {
+  // [BOLT] Limpa cache antes do logout para garantir consistência local
+  sessionStorage.removeItem(PROFILE_CACHE_KEY);
+
   const { error } = await supabase.auth.signOut();
   if (error) throw error;
 }
@@ -67,6 +74,21 @@ export async function getMyProfile({ retries = 6, delayMs = 250 } = {}) {
   const session = await getSession();
   if (!session) return null;
 
+  // [BOLT] Tenta recuperar do cache para evitar hit no DB
+  try {
+    const cached = sessionStorage.getItem(PROFILE_CACHE_KEY);
+    if (cached) {
+      const parsed = JSON.parse(cached);
+      // Valida se o cache pertence ao usuário atual
+      if (parsed && parsed.user_id === session.user.id) {
+        return parsed;
+      }
+    }
+  } catch (e) {
+    // Silencioso: se falhar o cache, segue para o banco
+    console.warn("[BOLT] Erro ao ler cache de profile:", e);
+  }
+
   for (let i = 0; i < retries; i++) {
     const { data, error } = await supabase
       .from("profiles")
@@ -75,7 +97,15 @@ export async function getMyProfile({ retries = 6, delayMs = 250 } = {}) {
       .maybeSingle();
 
     // maybeSingle() não estoura se não achar
-    if (!error && data) return data;
+    if (!error && data) {
+      // [BOLT] Salva no cache após busca bem-sucedida
+      try {
+        sessionStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(data));
+      } catch (e) {
+        console.warn("[BOLT] Erro ao salvar cache de profile:", e);
+      }
+      return data;
+    }
 
     // se deu erro de RLS/permissão, não adianta retry
     if (error && !String(error.message || "").toLowerCase().includes("0 rows")) {

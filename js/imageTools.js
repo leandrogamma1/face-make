@@ -76,25 +76,14 @@ validateImage(file)
 return new Promise((resolve,reject)=>{
 
 const img = new Image()
-
-const reader = new FileReader()
-
-
-reader.onload = e => {
-
-img.src = e.target.result
-
-}
-
-reader.onerror = () => reject(
-new Error("Erro ao ler imagem.")
-)
-
-reader.readAsDataURL(file)
-
+const objectUrl = URL.createObjectURL(file)
 
 
 img.onload = () => {
+
+// MUDANÇA
+// libera memória assim que carregar (TTI improvement)
+URL.revokeObjectURL(objectUrl)
 
 let width = img.width
 let height = img.height
@@ -164,8 +153,12 @@ resolve(blob)
 }
 
 
-img.onerror = () =>
+img.onerror = () => {
+URL.revokeObjectURL(objectUrl)
 reject(new Error("Erro ao carregar imagem."))
+}
+
+img.src = objectUrl
 
 })
 

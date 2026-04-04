@@ -1,6 +1,8 @@
 // js/auth.js
 import { supabase } from "./supabase.js";
 
+export const PROFILE_CACHE_KEY = "sb-profile-cache";
+
 /**
  * Cria conta (role default = 'cliente' via trigger no banco)
  */
@@ -27,6 +29,13 @@ export async function signIn(email, password) {
  * Logout
  */
 export async function signOut() {
+  // [BOLT] Limpa cache antes do logout para garantir estado limpo
+  try {
+    sessionStorage.removeItem(PROFILE_CACHE_KEY);
+  } catch (e) {
+    console.warn("Erro ao limpar cache de perfil:", e);
+  }
+
   const { error } = await supabase.auth.signOut();
   if (error) throw error;
 }
@@ -62,10 +71,26 @@ export async function updatePassword(newPassword) {
 /**
  * Busca o profile do usuário logado
  * (com "retry" para evitar falha intermitente logo após signup)
+ *
+ * [BOLT] Cache em sessionStorage para reduzir latência de rede em ~1 RTT/página.
  */
 export async function getMyProfile({ retries = 6, delayMs = 250 } = {}) {
   const session = await getSession();
   if (!session) return null;
+
+  // [BOLT] Tenta recuperar do cache
+  try {
+    const cached = sessionStorage.getItem(PROFILE_CACHE_KEY);
+    if (cached) {
+      const profile = JSON.parse(cached);
+      // Valida se o profile no cache pertence ao usuário atual
+      if (profile && profile.user_id === session.user.id) {
+        return profile;
+      }
+    }
+  } catch (e) {
+    console.warn("Erro ao ler cache de perfil:", e);
+  }
 
   for (let i = 0; i < retries; i++) {
     const { data, error } = await supabase
@@ -75,7 +100,15 @@ export async function getMyProfile({ retries = 6, delayMs = 250 } = {}) {
       .maybeSingle();
 
     // maybeSingle() não estoura se não achar
-    if (!error && data) return data;
+    if (!error && data) {
+      // [BOLT] Salva no cache para acessos futuros
+      try {
+        sessionStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(data));
+      } catch (e) {
+        console.warn("Erro ao salvar cache de perfil:", e);
+      }
+      return data;
+    }
 
     // se deu erro de RLS/permissão, não adianta retry
     if (error && !String(error.message || "").toLowerCase().includes("0 rows")) {

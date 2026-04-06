@@ -24,9 +24,16 @@ export async function signIn(email, password) {
 }
 
 /**
+ * Cache key for profile data
+ */
+export const PROFILE_CACHE_KEY = "sb-profile-cache";
+
+/**
  * Logout
  */
 export async function signOut() {
+  // [BOLT OPTIMIZATION] Clear cache before network call to ensure local state cleanup
+  sessionStorage.removeItem(PROFILE_CACHE_KEY);
   const { error } = await supabase.auth.signOut();
   if (error) throw error;
 }
@@ -67,6 +74,20 @@ export async function getMyProfile({ retries = 6, delayMs = 250 } = {}) {
   const session = await getSession();
   if (!session) return null;
 
+  // [BOLT OPTIMIZATION] Check sessionStorage first to avoid redundant network RTT
+  const cached = sessionStorage.getItem(PROFILE_CACHE_KEY);
+  if (cached) {
+    try {
+      const profile = JSON.parse(cached);
+      // Validate cached profile belongs to current user
+      if (profile && profile.user_id === session.user.id) {
+        return profile;
+      }
+    } catch (e) {
+      sessionStorage.removeItem(PROFILE_CACHE_KEY);
+    }
+  }
+
   for (let i = 0; i < retries; i++) {
     const { data, error } = await supabase
       .from("profiles")
@@ -75,7 +96,16 @@ export async function getMyProfile({ retries = 6, delayMs = 250 } = {}) {
       .maybeSingle();
 
     // maybeSingle() não estoura se não achar
-    if (!error && data) return data;
+    if (!error && data) {
+      // [BOLT OPTIMIZATION] Store successful result in cache
+      try {
+        sessionStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(data));
+      } catch (e) {
+        // Fail silently if storage quota is exceeded
+        console.warn("Profile caching failed:", e);
+      }
+      return data;
+    }
 
     // se deu erro de RLS/permissão, não adianta retry
     if (error && !String(error.message || "").toLowerCase().includes("0 rows")) {

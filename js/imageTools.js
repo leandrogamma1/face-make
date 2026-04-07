@@ -77,24 +77,18 @@ return new Promise((resolve,reject)=>{
 
 const img = new Image()
 
-const reader = new FileReader()
+// [OTIMIZAÇÃO BOLT]
+// Uso de URL.createObjectURL ao invés de FileReader.readAsDataURL
+// para reduzir overhead de CPU e consumo de memória (evita conversão para base64)
+const url = URL.createObjectURL(file)
 
-
-reader.onload = e => {
-
-img.src = e.target.result
-
-}
-
-reader.onerror = () => reject(
-new Error("Erro ao ler imagem.")
-)
-
-reader.readAsDataURL(file)
-
+img.src = url
 
 
 img.onload = () => {
+
+// Libera memória imediatamente após carregar na GPU do navegador
+URL.revokeObjectURL(url)
 
 let width = img.width
 let height = img.height
@@ -164,8 +158,10 @@ resolve(blob)
 }
 
 
-img.onerror = () =>
+img.onerror = () => {
+URL.revokeObjectURL(url)
 reject(new Error("Erro ao carregar imagem."))
+}
 
 })
 

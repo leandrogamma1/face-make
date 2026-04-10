@@ -2,9 +2,18 @@
 import { supabase } from "./supabase.js";
 
 /**
+ * Chave para cache do profile em sessionStorage
+ * Reduz latência de rede em ~1 RTT por carregamento de página
+ */
+export const PROFILE_CACHE_KEY = "sb-profile-cache";
+
+/**
  * Cria conta (role default = 'cliente' via trigger no banco)
  */
 export async function signUp(email, password, nome) {
+  // Limpa cache para garantir dados frescos após novo registro
+  sessionStorage.removeItem(PROFILE_CACHE_KEY);
+
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
@@ -18,6 +27,9 @@ export async function signUp(email, password, nome) {
  * Login com email/senha
  */
 export async function signIn(email, password) {
+  // Limpa cache de sessões anteriores
+  sessionStorage.removeItem(PROFILE_CACHE_KEY);
+
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) throw error;
   return data;
@@ -27,6 +39,9 @@ export async function signIn(email, password) {
  * Logout
  */
 export async function signOut() {
+  // Limpa cache local antes da chamada de rede para consistência imediata
+  sessionStorage.removeItem(PROFILE_CACHE_KEY);
+
   const { error } = await supabase.auth.signOut();
   if (error) throw error;
 }
@@ -67,6 +82,21 @@ export async function getMyProfile({ retries = 6, delayMs = 250 } = {}) {
   const session = await getSession();
   if (!session) return null;
 
+  // 1. Tenta recuperar do cache para ganho imediato de performance
+  try {
+    const cached = sessionStorage.getItem(PROFILE_CACHE_KEY);
+    if (cached) {
+      const profile = JSON.parse(cached);
+      // Valida se o cache pertence ao usuário atual
+      if (profile && profile.user_id === session.user.id) {
+        return profile;
+      }
+    }
+  } catch (e) {
+    console.warn("Falha ao ler cache do profile:", e);
+  }
+
+  // 2. Fallback para banco de dados se não houver cache ou for de outro user
   for (let i = 0; i < retries; i++) {
     const { data, error } = await supabase
       .from("profiles")
@@ -75,7 +105,15 @@ export async function getMyProfile({ retries = 6, delayMs = 250 } = {}) {
       .maybeSingle();
 
     // maybeSingle() não estoura se não achar
-    if (!error && data) return data;
+    if (!error && data) {
+      // Salva no cache para próximas chamadas nesta sessão
+      try {
+        sessionStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(data));
+      } catch (e) {
+        console.warn("Falha ao salvar cache do profile:", e);
+      }
+      return data;
+    }
 
     // se deu erro de RLS/permissão, não adianta retry
     if (error && !String(error.message || "").toLowerCase().includes("0 rows")) {

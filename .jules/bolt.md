@@ -1,0 +1,3 @@
+## 2026-04-15 - Profile data caching in sessionStorage
+**Learning:** Profile data retrieval is a recurring bottleneck (1 RTT per page load) as it's required by `guard.js` on almost every protected page. Since profile updates are not yet implemented in the UI, session-long caching is safe and highly effective.
+**Action:** Use `sessionStorage` to cache the result of `getMyProfile`, validating against the current `user_id` from the Supabase session and ensuring cleanup on `signOut`.

@@ -2,6 +2,11 @@
 import { supabase } from "./supabase.js";
 
 /**
+ * Chave para cache do perfil no sessionStorage
+ */
+export const PROFILE_CACHE_KEY = "sb-profile-cache";
+
+/**
  * Cria conta (role default = 'cliente' via trigger no banco)
  */
 export async function signUp(email, password, nome) {
@@ -27,6 +32,9 @@ export async function signIn(email, password) {
  * Logout
  */
 export async function signOut() {
+  // Limpa cache do perfil antes de sair
+  sessionStorage.removeItem(PROFILE_CACHE_KEY);
+
   const { error } = await supabase.auth.signOut();
   if (error) throw error;
 }
@@ -62,10 +70,27 @@ export async function updatePassword(newPassword) {
 /**
  * Busca o profile do usuário logado
  * (com "retry" para evitar falha intermitente logo após signup)
+ *
+ * PERFORMANCE: Implementa cache em sessionStorage para reduzir latência
+ * em navegação entre páginas (ganho de ~1 RTT por página).
  */
 export async function getMyProfile({ retries = 6, delayMs = 250 } = {}) {
   const session = await getSession();
   if (!session) return null;
+
+  // Tenta recuperar do cache primeiro
+  try {
+    const cached = sessionStorage.getItem(PROFILE_CACHE_KEY);
+    if (cached) {
+      const profile = JSON.parse(cached);
+      // Valida se o perfil no cache pertence ao usuário atual
+      if (profile && profile.user_id === session.user.id) {
+        return profile;
+      }
+    }
+  } catch (e) {
+    console.warn("Erro ao ler cache de perfil:", e);
+  }
 
   for (let i = 0; i < retries; i++) {
     const { data, error } = await supabase
@@ -75,7 +100,16 @@ export async function getMyProfile({ retries = 6, delayMs = 250 } = {}) {
       .maybeSingle();
 
     // maybeSingle() não estoura se não achar
-    if (!error && data) return data;
+    if (!error && data) {
+      // Salva no cache
+      try {
+        sessionStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(data));
+      } catch (e) {
+        // Ignora erros de quota excedida ou restrições de navegação privada
+        console.warn("Não foi possível salvar perfil no cache:", e);
+      }
+      return data;
+    }
 
     // se deu erro de RLS/permissão, não adianta retry
     if (error && !String(error.message || "").toLowerCase().includes("0 rows")) {

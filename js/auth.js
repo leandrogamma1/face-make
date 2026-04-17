@@ -1,6 +1,8 @@
 // js/auth.js
 import { supabase } from "./supabase.js";
 
+export const PROFILE_CACHE_KEY = "sb-profile-cache";
+
 /**
  * Cria conta (role default = 'cliente' via trigger no banco)
  */
@@ -27,6 +29,11 @@ export async function signIn(email, password) {
  * Logout
  */
 export async function signOut() {
+  try {
+    sessionStorage.removeItem(PROFILE_CACHE_KEY);
+  } catch (e) {
+    console.warn("Error clearing profile cache:", e);
+  }
   const { error } = await supabase.auth.signOut();
   if (error) throw error;
 }
@@ -62,10 +69,25 @@ export async function updatePassword(newPassword) {
 /**
  * Busca o profile do usuário logado
  * (com "retry" para evitar falha intermitente logo após signup)
+ * ⚡ Bolt: Implements session-long caching to reduce network requests.
  */
 export async function getMyProfile({ retries = 6, delayMs = 250 } = {}) {
   const session = await getSession();
   if (!session) return null;
+
+  // ⚡ Bolt: Check cache first
+  try {
+    const cached = sessionStorage.getItem(PROFILE_CACHE_KEY);
+    if (cached) {
+      const profile = JSON.parse(cached);
+      // Valida se o cache pertence ao usuário atual
+      if (profile && profile.user_id === session.user.id) {
+        return profile;
+      }
+    }
+  } catch (e) {
+    console.warn("Error reading profile cache:", e);
+  }
 
   for (let i = 0; i < retries; i++) {
     const { data, error } = await supabase
@@ -75,7 +97,15 @@ export async function getMyProfile({ retries = 6, delayMs = 250 } = {}) {
       .maybeSingle();
 
     // maybeSingle() não estoura se não achar
-    if (!error && data) return data;
+    if (!error && data) {
+      // ⚡ Bolt: Update cache
+      try {
+        sessionStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(data));
+      } catch (e) {
+        console.warn("Error saving profile cache:", e);
+      }
+      return data;
+    }
 
     // se deu erro de RLS/permissão, não adianta retry
     if (error && !String(error.message || "").toLowerCase().includes("0 rows")) {

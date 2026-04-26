@@ -1,0 +1,3 @@
+## 2026-04-26 - Profile Caching in SessionStorage
+**Learning:** In multi-page applications (MPA) using Supabase, retrieving the user profile on every page load via an authentication guard creates a significant performance bottleneck (at least 1 extra RTT). Caching this profile in `sessionStorage` with a validation check against `session.user.id` effectively eliminates this overhead while maintaining security and data integrity.
+**Action:** Always consider implementing `sessionStorage` caching for frequently accessed, session-scoped data like user profiles in MPAs. Ensure cache invalidation during `signUp`, `signIn`, and `signOut`.

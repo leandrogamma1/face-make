@@ -42,20 +42,39 @@
     if (!profile) return;
 
     /**
+     * Debounce utility to limit the rate at which a function can fire.
+     * @param {Function} func - The function to debounce.
+     * @param {number} wait - The delay in milliseconds.
+     */
+    function debounce(func, wait) {
+      let timeout;
+      return function executedFunction(...args) {
+        const later = () => {
+          clearTimeout(timeout);
+          func(...args);
+        };
+        clearTimeout(timeout);
+        timeout = setTimeout(later, wait);
+      };
+    }
+
+    /**
      * Renderiza lista de clientes
+     * [PERFORMANCE] Uses DocumentFragment to batch DOM updates and reduce reflows.
+     * O(N) DOM appends are reduced to O(1) per render call.
      */
     function render(items) {
 
       lista.innerHTML = "";
 
       if (!items.length) {
-
         const p = document.createElement("p");
         p.textContent = "Nenhum cliente cadastrado.";
-
         lista.appendChild(p);
         return;
       }
+
+      const fragment = document.createDocumentFragment();
 
       for (const c of items) {
 
@@ -92,8 +111,10 @@
             `cliente_detalhe.html?id=${encodeURIComponent(c.id)}`;
         });
 
-        lista.appendChild(card);
+        fragment.appendChild(card);
       }
+
+      lista.appendChild(fragment);
     }
 
     let all = [];
@@ -115,9 +136,9 @@
 
     /**
      * Busca cliente por nome
+     * [PERFORMANCE] Debounced to prevent excessive re-renders during typing.
      */
-    busca.addEventListener("input", () => {
-
+    const handleSearch = debounce(() => {
       const q = busca.value.trim().toLowerCase();
 
       const filtered =
@@ -128,8 +149,9 @@
         );
 
       render(filtered);
+    }, 150);
 
-    });
+    busca.addEventListener("input", handleSearch);
 
     /**
      * Botão novo cliente

@@ -57,6 +57,10 @@
         return;
       }
 
+      // [OTIMIZAÇÃO]
+      // DocumentFragment para batching de DOM updates, reduzindo reflows e repaints de O(N) para O(1).
+      const fragment = document.createDocumentFragment();
+
       for (const c of items) {
 
         const card = document.createElement("div");
@@ -92,8 +96,10 @@
             `cliente_detalhe.html?id=${encodeURIComponent(c.id)}`;
         });
 
-        lista.appendChild(card);
+        fragment.appendChild(card);
       }
+
+      lista.appendChild(fragment);
     }
 
     let all = [];
@@ -113,21 +119,29 @@
 
     }
 
+    let debounceTimer;
+
     /**
      * Busca cliente por nome
      */
     busca.addEventListener("input", () => {
 
-      const q = busca.value.trim().toLowerCase();
+      // [OTIMIZAÇÃO] Debounce para evitar múltiplos re-renders durante digitação rápida.
+      // Melhora a responsividade da UI em listas maiores.
+      clearTimeout(debounceTimer);
 
-      const filtered =
-        all.filter(x =>
-          (x.nome || "")
-            .toLowerCase()
-            .includes(q)
-        );
+      debounceTimer = setTimeout(() => {
+        const q = busca.value.trim().toLowerCase();
 
-      render(filtered);
+        const filtered =
+          all.filter(x =>
+            (x.nome || "")
+              .toLowerCase()
+              .includes(q)
+          );
+
+        render(filtered);
+      }, 150);
 
     });
 

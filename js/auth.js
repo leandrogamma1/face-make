@@ -2,9 +2,27 @@
 import { supabase } from "./supabase.js";
 
 /**
+ * [PERFORMANCE]
+ * Chave para cache do perfil em sessionStorage
+ */
+export const PROFILE_CACHE_KEY = "sb-profile-cache";
+
+/**
+ * Limpa o cache do perfil
+ */
+function clearProfileCache() {
+  try {
+    sessionStorage.removeItem(PROFILE_CACHE_KEY);
+  } catch (e) {
+    console.warn("Falha ao limpar cache do perfil:", e);
+  }
+}
+
+/**
  * Cria conta (role default = 'cliente' via trigger no banco)
  */
 export async function signUp(email, password, nome) {
+  clearProfileCache();
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
@@ -18,6 +36,7 @@ export async function signUp(email, password, nome) {
  * Login com email/senha
  */
 export async function signIn(email, password) {
+  clearProfileCache();
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) throw error;
   return data;
@@ -27,6 +46,7 @@ export async function signIn(email, password) {
  * Logout
  */
 export async function signOut() {
+  clearProfileCache();
   const { error } = await supabase.auth.signOut();
   if (error) throw error;
 }
@@ -62,11 +82,29 @@ export async function updatePassword(newPassword) {
 /**
  * Busca o profile do usuário logado
  * (com "retry" para evitar falha intermitente logo após signup)
+ *
+ * [PERFORMANCE]
+ * Utiliza sessionStorage para cachear o perfil e economizar 1 RTT por navegação.
  */
 export async function getMyProfile({ retries = 6, delayMs = 250 } = {}) {
   const session = await getSession();
   if (!session) return null;
 
+  // 1. Tenta recuperar do cache
+  try {
+    const cached = sessionStorage.getItem(PROFILE_CACHE_KEY);
+    if (cached) {
+      const profile = JSON.parse(cached);
+      // Valida se o perfil cacheado pertence ao usuário atual
+      if (profile && profile.user_id === session.user.id) {
+        return profile;
+      }
+    }
+  } catch (e) {
+    console.warn("Erro ao ler cache do perfil:", e);
+  }
+
+  // 2. Busca do banco com retry
   for (let i = 0; i < retries; i++) {
     const { data, error } = await supabase
       .from("profiles")
@@ -75,19 +113,23 @@ export async function getMyProfile({ retries = 6, delayMs = 250 } = {}) {
       .maybeSingle();
 
     // maybeSingle() não estoura se não achar
-    if (!error && data) return data;
+    if (!error && data) {
+      // 3. Salva no cache antes de retornar
+      try {
+        sessionStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(data));
+      } catch (e) {
+        console.warn("Erro ao salvar cache do perfil:", e);
+      }
+      return data;
+    }
 
     // se deu erro de RLS/permissão, não adianta retry
     if (error && !String(error.message || "").toLowerCase().includes("0 rows")) {
-      // alguns erros vêm sem "0 rows"; então só retry se for "não encontrou"
-      // se for outro erro, explodimos
-      // (mantém debug saudável)
       throw error;
     }
 
     await new Promise((r) => setTimeout(r, delayMs));
   }
 
-  // Se não encontrou profile após retries, é melhor informar claramente
   throw new Error("Perfil do usuário ainda não foi criado. Tente novamente em alguns segundos.");
 }

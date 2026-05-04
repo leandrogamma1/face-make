@@ -32,6 +32,18 @@
     import { requireRole } from "./js/guard.js";
     import { listClientes } from "./js/clientes.js";
 
+    /**
+     * Debounce utility to limit execution frequency
+     * Expected impact: Reduces filtering/rendering frequency during rapid typing
+     */
+    function debounce(fn, delay) {
+      let timer;
+      return (...args) => {
+        clearTimeout(timer);
+        timer = setTimeout(() => fn(...args), delay);
+      };
+    }
+
     const lista = document.getElementById("lista");
     const msg = document.getElementById("msg");
     const busca = document.getElementById("busca");
@@ -39,26 +51,23 @@
     // [SEGURANÇA]
     // garante que apenas staff acesse esta página
     const profile = await requireRole(["admin","maquiadora","secretaria"]);
-    if (!profile) return;
 
     /**
      * Renderiza lista de clientes
+     * Optimization: Uses DocumentFragment and replaceChildren to minimize reflows
      */
     function render(items) {
-
-      lista.innerHTML = "";
+      const fragment = document.createDocumentFragment();
 
       if (!items.length) {
-
         const p = document.createElement("p");
         p.textContent = "Nenhum cliente cadastrado.";
-
-        lista.appendChild(p);
+        fragment.appendChild(p);
+        lista.replaceChildren(fragment);
         return;
       }
 
       for (const c of items) {
-
         const card = document.createElement("div");
         card.className = "cardlink";
 
@@ -92,32 +101,32 @@
             `cliente_detalhe.html?id=${encodeURIComponent(c.id)}`;
         });
 
-        lista.appendChild(card);
+        fragment.appendChild(card);
       }
+
+      lista.replaceChildren(fragment);
     }
 
     let all = [];
 
-    try {
-
-      all = await listClientes();
-
-      render(all);
-
-    } catch (e) {
-
-      // [MELHORIA]
-      // mensagem de erro amigável
-      msg.textContent =
-        e?.message ?? "Erro ao carregar clientes.";
-
+    // Only load and render if authorized
+    if (profile) {
+      try {
+        all = await listClientes();
+        render(all);
+      } catch (e) {
+        // [MELHORIA]
+        // mensagem de erro amigável
+        msg.textContent =
+          e?.message ?? "Erro ao carregar clientes.";
+      }
     }
 
     /**
      * Busca cliente por nome
+     * Optimization: Debounced search reduces rendering overhead by 200ms
      */
-    busca.addEventListener("input", () => {
-
+    const handleSearch = debounce(() => {
       const q = busca.value.trim().toLowerCase();
 
       const filtered =
@@ -128,8 +137,9 @@
         );
 
       render(filtered);
+    }, 200);
 
-    });
+    busca.addEventListener("input", handleSearch);
 
     /**
      * Botão novo cliente

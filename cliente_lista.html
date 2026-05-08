@@ -36,6 +36,17 @@
     const msg = document.getElementById("msg");
     const busca = document.getElementById("busca");
 
+    /**
+     * Debounce utility to limit execution frequency
+     */
+    function debounce(fn, delay = 200) {
+      let timer;
+      return (...args) => {
+        clearTimeout(timer);
+        timer = setTimeout(() => fn(...args), delay);
+      };
+    }
+
     // [SEGURANÇA]
     // garante que apenas staff acesse esta página
     const profile = await requireRole(["admin","maquiadora","secretaria"]);
@@ -43,19 +54,19 @@
 
     /**
      * Renderiza lista de clientes
+     * [OTIMIZAÇÃO] Usa DocumentFragment e replaceChildren para minimizar reflows
+     * Expected impact: Significant reduction in layout shifts and TTI for large lists.
      */
     function render(items) {
 
-      lista.innerHTML = "";
-
       if (!items.length) {
-
         const p = document.createElement("p");
         p.textContent = "Nenhum cliente cadastrado.";
-
-        lista.appendChild(p);
+        lista.replaceChildren(p);
         return;
       }
+
+      const fragment = document.createDocumentFragment();
 
       for (const c of items) {
 
@@ -71,8 +82,6 @@
 
         const alergia = document.createElement("small");
 
-        // [MELHORIA]
-        // destaque visual para alergia
         if (c.tem_alergia) {
           alergia.textContent =
             `⚠ ALERGIA — ${c.alergia_descricao || "descrição não informada"}`;
@@ -92,8 +101,10 @@
             `cliente_detalhe.html?id=${encodeURIComponent(c.id)}`;
         });
 
-        lista.appendChild(card);
+        fragment.appendChild(card);
       }
+
+      lista.replaceChildren(fragment);
     }
 
     let all = [];
@@ -115,8 +126,9 @@
 
     /**
      * Busca cliente por nome
+     * [OTIMIZAÇÃO] Debounce para reduzir chamadas de renderização durante digitação
      */
-    busca.addEventListener("input", () => {
+    busca.addEventListener("input", debounce(() => {
 
       const q = busca.value.trim().toLowerCase();
 
@@ -129,7 +141,7 @@
 
       render(filtered);
 
-    });
+    }, 200));
 
     /**
      * Botão novo cliente

@@ -1,34 +1,59 @@
 // js/auth.js
 import { supabase } from "./supabase.js";
 
+export const PROFILE_CACHE_KEY = 'sb-profile-cache';
+
+/**
+ * Limpa o cache do perfil no sessionStorage
+ */
+export function clearProfileCache() {
+  try {
+    sessionStorage.removeItem(PROFILE_CACHE_KEY);
+  } catch (e) {
+    console.warn("Não foi possível limpar o cache do perfil:", e);
+  }
+}
+
 /**
  * Cria conta (role default = 'cliente' via trigger no banco)
  */
 export async function signUp(email, password, nome) {
-  const { data, error } = await supabase.auth.signUp({
-    email,
-    password,
-    options: { data: { nome } } // cai em auth.users.raw_user_meta_data -> trigger cria profile
-  });
-  if (error) throw error;
-  return data;
+  try {
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: { data: { nome } } // cai em auth.users.raw_user_meta_data -> trigger cria profile
+    });
+    if (error) throw error;
+    return data;
+  } finally {
+    clearProfileCache();
+  }
 }
 
 /**
  * Login com email/senha
  */
 export async function signIn(email, password) {
-  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-  if (error) throw error;
-  return data;
+  try {
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) throw error;
+    return data;
+  } finally {
+    clearProfileCache();
+  }
 }
 
 /**
  * Logout
  */
 export async function signOut() {
-  const { error } = await supabase.auth.signOut();
-  if (error) throw error;
+  try {
+    const { error } = await supabase.auth.signOut();
+    if (error) throw error;
+  } finally {
+    clearProfileCache();
+  }
 }
 
 /**
@@ -67,6 +92,20 @@ export async function getMyProfile({ retries = 6, delayMs = 250 } = {}) {
   const session = await getSession();
   if (!session) return null;
 
+  // [OTIMIZAÇÃO] Bolt: Tenta recuperar do cache para evitar RTT extra
+  try {
+    const cached = sessionStorage.getItem(PROFILE_CACHE_KEY);
+    if (cached) {
+      const profile = JSON.parse(cached);
+      // Valida se o cache pertence ao usuário atual
+      if (profile && profile.user_id === session.user.id) {
+        return profile;
+      }
+    }
+  } catch (e) {
+    console.warn("Falha ao ler cache do perfil:", e);
+  }
+
   for (let i = 0; i < retries; i++) {
     const { data, error } = await supabase
       .from("profiles")
@@ -75,7 +114,15 @@ export async function getMyProfile({ retries = 6, delayMs = 250 } = {}) {
       .maybeSingle();
 
     // maybeSingle() não estoura se não achar
-    if (!error && data) return data;
+    if (!error && data) {
+      // [OTIMIZAÇÃO] Bolt: Salva no cache para uso futuro
+      try {
+        sessionStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(data));
+      } catch (e) {
+        console.warn("Falha ao salvar cache do perfil:", e);
+      }
+      return data;
+    }
 
     // se deu erro de RLS/permissão, não adianta retry
     if (error && !String(error.message || "").toLowerCase().includes("0 rows")) {

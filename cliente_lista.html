@@ -42,7 +42,20 @@
     if (!profile) return;
 
     /**
+     * Helper para debouncing
+     * [BOLT] reduz chamadas de renderização durante a digitação
+     */
+    function debounce(fn, delay) {
+      let timer;
+      return (...args) => {
+        clearTimeout(timer);
+        timer = setTimeout(() => fn(...args), delay);
+      };
+    }
+
+    /**
      * Renderiza lista de clientes
+     * [BOLT] usa DocumentFragment para reduzir reflows/repaints no DOM
      */
     function render(items) {
 
@@ -56,6 +69,8 @@
         lista.appendChild(p);
         return;
       }
+
+      const fragment = document.createDocumentFragment();
 
       for (const c of items) {
 
@@ -92,8 +107,10 @@
             `cliente_detalhe.html?id=${encodeURIComponent(c.id)}`;
         });
 
-        lista.appendChild(card);
+        fragment.appendChild(card);
       }
+
+      lista.appendChild(fragment);
     }
 
     let all = [];
@@ -114,9 +131,10 @@
     }
 
     /**
-     * Busca cliente por nome
+     * Busca cliente por nome com debounce (300ms)
+     * [BOLT] evita processamento pesado em listas grandes a cada tecla
      */
-    busca.addEventListener("input", () => {
+    const handleBusca = debounce(() => {
 
       const q = busca.value.trim().toLowerCase();
 
@@ -129,7 +147,9 @@
 
       render(filtered);
 
-    });
+    }, 300);
+
+    busca.addEventListener("input", handleBusca);
 
     /**
      * Botão novo cliente

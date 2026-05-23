@@ -1,34 +1,50 @@
 // js/auth.js
 import { supabase } from "./supabase.js";
 
+const PROFILE_CACHE_KEY = "sb-profile-cache";
+
 /**
  * Cria conta (role default = 'cliente' via trigger no banco)
  */
 export async function signUp(email, password, nome) {
-  const { data, error } = await supabase.auth.signUp({
-    email,
-    password,
-    options: { data: { nome } } // cai em auth.users.raw_user_meta_data -> trigger cria profile
-  });
-  if (error) throw error;
-  return data;
+  try {
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: { data: { nome } } // cai em auth.users.raw_user_meta_data -> trigger cria profile
+    });
+    if (error) throw error;
+    return data;
+  } finally {
+    // Invalida cache para garantir que o próximo getMyProfile busque dados frescos
+    sessionStorage.removeItem(PROFILE_CACHE_KEY);
+  }
 }
 
 /**
  * Login com email/senha
  */
 export async function signIn(email, password) {
-  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-  if (error) throw error;
-  return data;
+  try {
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) throw error;
+    return data;
+  } finally {
+    // Limpa cache de perfil anterior ou resquícios
+    sessionStorage.removeItem(PROFILE_CACHE_KEY);
+  }
 }
 
 /**
  * Logout
  */
 export async function signOut() {
-  const { error } = await supabase.auth.signOut();
-  if (error) throw error;
+  try {
+    const { error } = await supabase.auth.signOut();
+    if (error) throw error;
+  } finally {
+    sessionStorage.removeItem(PROFILE_CACHE_KEY);
+  }
 }
 
 /**
@@ -60,13 +76,30 @@ export async function updatePassword(newPassword) {
 }
 
 /**
- * Busca o profile do usuário logado
+ * Busca o profile do usuário logado.
+ * [OTIMIZAÇÃO ⚡] Utiliza sessionStorage para evitar requisições repetidas ao banco
+ * a cada navegação de página (reduz ~1 RTT / 100-300ms por carregamento).
  * (com "retry" para evitar falha intermitente logo após signup)
  */
 export async function getMyProfile({ retries = 6, delayMs = 250 } = {}) {
   const session = await getSession();
   if (!session) return null;
 
+  // 1. Tenta recuperar do cache local
+  try {
+    const cached = sessionStorage.getItem(PROFILE_CACHE_KEY);
+    if (cached) {
+      const profile = JSON.parse(cached);
+      // Valida se o perfil no cache pertence ao usuário logado
+      if (profile && profile.user_id === session.user.id) {
+        return profile;
+      }
+    }
+  } catch (e) {
+    console.warn("Falha ao ler cache de perfil:", e);
+  }
+
+  // 2. Busca no banco com retries se necessário
   for (let i = 0; i < retries; i++) {
     const { data, error } = await supabase
       .from("profiles")
@@ -74,20 +107,23 @@ export async function getMyProfile({ retries = 6, delayMs = 250 } = {}) {
       .eq("user_id", session.user.id)
       .maybeSingle();
 
-    // maybeSingle() não estoura se não achar
-    if (!error && data) return data;
+    if (!error && data) {
+      // Salva no cache antes de retornar
+      try {
+        sessionStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(data));
+      } catch (e) {
+        // Ignora erros de storage (ex: quota cheia ou modo privado)
+        console.warn("Falha ao salvar cache de perfil:", e);
+      }
+      return data;
+    }
 
-    // se deu erro de RLS/permissão, não adianta retry
     if (error && !String(error.message || "").toLowerCase().includes("0 rows")) {
-      // alguns erros vêm sem "0 rows"; então só retry se for "não encontrou"
-      // se for outro erro, explodimos
-      // (mantém debug saudável)
       throw error;
     }
 
     await new Promise((r) => setTimeout(r, delayMs));
   }
 
-  // Se não encontrou profile após retries, é melhor informar claramente
   throw new Error("Perfil do usuário ainda não foi criado. Tente novamente em alguns segundos.");
 }

@@ -1,0 +1,3 @@
+## 2025-05-22 - Profile Caching and Schema Awareness
+**Learning:** The `getMyProfile` function was being called on every page load via `guard.js` and sometimes redundant calls in the same page (e.g., `dashboard.js`). In this specific schema, the `profiles` table uses `user_id` as the primary key and reference to `auth.users`, which can be confusing as many Supabase templates use `id`. Caching this profile in `sessionStorage` significantly reduces network overhead.
+**Action:** Always verify the specific database schema (`sql-completa.sql` or `Sql-*.md`) before assuming standard column names like `id`. Implement caching for centralized auth/profile lookups in MPA architectures to avoid redundant RTTs on navigation.

@@ -1,0 +1,3 @@
+## 2025-05-14 - Redundant Profile Fetching in Multi-Page Architecture
+**Learning:** The application's architecture frequently calls `getMyProfile` from multiple modules (e.g., `guard.js` for route protection and page-specific scripts for UI personalization) during a single page load. Without caching, this results in at least 2 network requests to the Supabase `profiles` table per page view.
+**Action:** Use `sessionStorage` to cache the profile for the duration of the browser session. Ensure cache invalidation in `signIn`, `signUp`, and `signOut` using `try...finally` blocks to maintain data integrity.

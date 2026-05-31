@@ -1,0 +1,3 @@
+## 2025-01-24 - Profile Caching with sessionStorage
+**Learning:** The application architecture performs multiple authorization checks and profile-dependent lookups (e.g., `guard.js` and page-specific scripts) during a single page load. Since profile data is static for the duration of a session, caching it in `sessionStorage` significantly reduces redundant RTTs to Supabase.
+**Action:** Use `sessionStorage` to cache session-persistent metadata (like user profiles) and ensure cache invalidation in authentication entry points (`signIn`, `signUp`, `signOut`) using `try...finally` to prevent stale state.

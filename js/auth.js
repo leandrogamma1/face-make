@@ -2,33 +2,64 @@
 import { supabase } from "./supabase.js";
 
 /**
+ * BOLT OPTIMIZATION: Profile Caching
+ * Saves ~1 RTT per page load by caching the user profile in sessionStorage.
+ */
+const CACHE_KEY = "sb-profile-cache";
+
+/**
+ * Clears the cached profile from sessionStorage.
+ */
+export function clearProfileCache() {
+  if (typeof window !== "undefined") {
+    try {
+      sessionStorage.removeItem(CACHE_KEY);
+    } catch (e) {
+      console.warn("Failed to clear profile cache:", e);
+    }
+  }
+}
+
+/**
  * Cria conta (role default = 'cliente' via trigger no banco)
  */
 export async function signUp(email, password, nome) {
-  const { data, error } = await supabase.auth.signUp({
-    email,
-    password,
-    options: { data: { nome } } // cai em auth.users.raw_user_meta_data -> trigger cria profile
-  });
-  if (error) throw error;
-  return data;
+  try {
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: { data: { nome } } // cai em auth.users.raw_user_meta_data -> trigger cria profile
+    });
+    if (error) throw error;
+    return data;
+  } finally {
+    clearProfileCache();
+  }
 }
 
 /**
  * Login com email/senha
  */
 export async function signIn(email, password) {
-  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-  if (error) throw error;
-  return data;
+  try {
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) throw error;
+    return data;
+  } finally {
+    clearProfileCache();
+  }
 }
 
 /**
  * Logout
  */
 export async function signOut() {
-  const { error } = await supabase.auth.signOut();
-  if (error) throw error;
+  try {
+    const { error } = await supabase.auth.signOut();
+    if (error) throw error;
+  } finally {
+    clearProfileCache();
+  }
 }
 
 /**
@@ -67,6 +98,22 @@ export async function getMyProfile({ retries = 6, delayMs = 250 } = {}) {
   const session = await getSession();
   if (!session) return null;
 
+  // BOLT OPTIMIZATION: Check cache first
+  if (typeof window !== "undefined") {
+    try {
+      const cached = sessionStorage.getItem(CACHE_KEY);
+      if (cached) {
+        const profile = JSON.parse(cached);
+        // Ensure cache belongs to the current user
+        if (profile && profile.user_id === session.user.id) {
+          return profile;
+        }
+      }
+    } catch (e) {
+      console.warn("Failed to read profile cache:", e);
+    }
+  }
+
   for (let i = 0; i < retries; i++) {
     const { data, error } = await supabase
       .from("profiles")
@@ -75,7 +122,17 @@ export async function getMyProfile({ retries = 6, delayMs = 250 } = {}) {
       .maybeSingle();
 
     // maybeSingle() não estoura se não achar
-    if (!error && data) return data;
+    if (!error && data) {
+      // BOLT OPTIMIZATION: Save to cache
+      if (typeof window !== "undefined") {
+        try {
+          sessionStorage.setItem(CACHE_KEY, JSON.stringify(data));
+        } catch (e) {
+          console.warn("Failed to save profile cache:", e);
+        }
+      }
+      return data;
+    }
 
     // se deu erro de RLS/permissão, não adianta retry
     if (error && !String(error.message || "").toLowerCase().includes("0 rows")) {

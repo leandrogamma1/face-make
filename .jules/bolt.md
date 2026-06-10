@@ -1,0 +1,3 @@
+## 2025-05-14 - Redundant Profile Fetching
+**Learning:** In a multi-page application (MPA) using authentication guards (like `guard.js`), the user's profile is often fetched on every page load. This creates a significant performance bottleneck due to redundant network round-trips (RTT) to the database (Supabase).
+**Action:** Implement profile caching in `sessionStorage` within the auth module. Ensure the cache is validated against the current session's `user_id` and invalidated during `signIn`, `signUp`, and `signOut` using `try...finally` blocks. This reduces network requests by 1 RTT per page load for authenticated users.

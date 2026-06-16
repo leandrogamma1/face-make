@@ -39,108 +39,114 @@
     // [SEGURANÇA]
     // garante que apenas staff acesse esta página
     const profile = await requireRole(["admin","maquiadora","secretaria"]);
-    if (!profile) return;
 
-    /**
-     * Renderiza lista de clientes
-     */
-    function render(items) {
-
-      lista.innerHTML = "";
-
-      if (!items.length) {
-
-        const p = document.createElement("p");
-        p.textContent = "Nenhum cliente cadastrado.";
-
-        lista.appendChild(p);
-        return;
+    if (profile) {
+      /**
+       * Debounce helper to limit function execution frequency
+       */
+      function debounce(fn, delay) {
+        let timer;
+        return (...args) => {
+          clearTimeout(timer);
+          timer = setTimeout(() => fn(...args), delay);
+        };
       }
 
-      for (const c of items) {
+      /**
+       * Renderiza lista de clientes
+       * [OPTIMIZATION] Uses DocumentFragment and replaceChildren to minimize reflows.
+       * Expected impact: Faster rendering for large lists by batching DOM updates.
+       */
+      function render(items) {
+        const fragment = document.createDocumentFragment();
 
-        const card = document.createElement("div");
-        card.className = "cardlink";
-
-        const nome = document.createElement("strong");
-        nome.textContent = c.nome;
-
-        const contato = document.createElement("small");
-        contato.textContent =
-          `${c.email || ""} ${c.telefone ? " • " + c.telefone : ""}`;
-
-        const alergia = document.createElement("small");
-
-        // [MELHORIA]
-        // destaque visual para alergia
-        if (c.tem_alergia) {
-          alergia.textContent =
-            `⚠ ALERGIA — ${c.alergia_descricao || "descrição não informada"}`;
-          alergia.style.color = "red";
-        } else {
-          alergia.textContent = "✔ sem alergia";
+        if (!items.length) {
+          const p = document.createElement("p");
+          p.textContent = "Nenhum cliente cadastrado.";
+          fragment.appendChild(p);
+          lista.replaceChildren(fragment);
+          return;
         }
 
-        card.appendChild(nome);
-        card.appendChild(document.createElement("br"));
-        card.appendChild(contato);
-        card.appendChild(document.createElement("br"));
-        card.appendChild(alergia);
+        for (const c of items) {
+          const card = document.createElement("div");
+          card.className = "cardlink";
 
-        card.addEventListener("click", () => {
-          window.location.href =
-            `cliente_detalhe.html?id=${encodeURIComponent(c.id)}`;
-        });
+          const nome = document.createElement("strong");
+          nome.textContent = c.nome;
 
-        lista.appendChild(card);
+          const contato = document.createElement("small");
+          contato.textContent =
+            `${c.email || ""} ${c.telefone ? " • " + c.telefone : ""}`;
+
+          const alergia = document.createElement("small");
+
+          // [MELHORIA]
+          // destaque visual para alergia
+          if (c.tem_alergia) {
+            alergia.textContent =
+              `⚠ ALERGIA — ${c.alergia_descricao || "descrição não informada"}`;
+            alergia.style.color = "red";
+          } else {
+            alergia.textContent = "✔ sem alergia";
+          }
+
+          card.appendChild(nome);
+          card.appendChild(document.createElement("br"));
+          card.appendChild(contato);
+          card.appendChild(document.createElement("br"));
+          card.appendChild(alergia);
+
+          card.addEventListener("click", () => {
+            window.location.href =
+              `cliente_detalhe.html?id=${encodeURIComponent(c.id)}`;
+          });
+
+          fragment.appendChild(card);
+        }
+
+        lista.replaceChildren(fragment);
       }
+
+      let all = [];
+
+      try {
+        all = await listClientes();
+        render(all);
+      } catch (e) {
+        // [MELHORIA]
+        // mensagem de erro amigável
+        msg.textContent =
+          e?.message ?? "Erro ao carregar clientes.";
+      }
+
+      /**
+       * Busca cliente por nome
+       * [OPTIMIZATION] Debounced to reduce CPU usage during rapid typing.
+       * Expected impact: Reduces filtering and re-rendering frequency.
+       */
+      busca.addEventListener("input", debounce(() => {
+        const q = busca.value.trim().toLowerCase();
+
+        const filtered =
+          all.filter(x =>
+            (x.nome || "")
+              .toLowerCase()
+              .includes(q)
+          );
+
+        render(filtered);
+      }, 200));
+
+      /**
+       * Botão novo cliente
+       */
+      document
+        .getElementById("btnNovo")
+        .addEventListener("click", () => {
+          window.location.href = "cliente_novo.html";
+        });
     }
-
-    let all = [];
-
-    try {
-
-      all = await listClientes();
-
-      render(all);
-
-    } catch (e) {
-
-      // [MELHORIA]
-      // mensagem de erro amigável
-      msg.textContent =
-        e?.message ?? "Erro ao carregar clientes.";
-
-    }
-
-    /**
-     * Busca cliente por nome
-     */
-    busca.addEventListener("input", () => {
-
-      const q = busca.value.trim().toLowerCase();
-
-      const filtered =
-        all.filter(x =>
-          (x.nome || "")
-            .toLowerCase()
-            .includes(q)
-        );
-
-      render(filtered);
-
-    });
-
-    /**
-     * Botão novo cliente
-     */
-    document
-      .getElementById("btnNovo")
-      .addEventListener("click", () => {
-
-        window.location.href = "cliente_novo.html";
-
-      });
 
   </script>
 

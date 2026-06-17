@@ -1,0 +1,3 @@
+## 2025-05-14 - Redundant Auth Requests in MPA
+**Learning:** In this Vanilla JS Multi-Page Application, every protected route was performing at least two sequential Supabase requests: `getSession` (to verify login) and `getMyProfile` (to verify roles). Since `getMyProfile` itself calls `getSession` internally if not provided, this led to redundant RTTs. Furthermore, navigating between pages re-triggered these requests every time.
+**Action:** Centralized profile caching in `sessionStorage` within `js/auth.js` and optimized `js/guard.js` to pass the already-fetched session to `getMyProfile`. This pattern should be maintained for any new modules requiring user context.

@@ -1,0 +1,11 @@
+127.0.0.1 - - [18/Jun/2026 01:11:13] "GET /dashboard.html HTTP/1.1" 200 -
+127.0.0.1 - - [18/Jun/2026 01:11:13] "GET /css/style.css HTTP/1.1" 200 -
+127.0.0.1 - - [18/Jun/2026 01:11:13] "GET /js/dashboard.js HTTP/1.1" 200 -
+127.0.0.1 - - [18/Jun/2026 01:11:13] "GET /js/auth.js HTTP/1.1" 200 -
+127.0.0.1 - - [18/Jun/2026 01:11:13] "GET /js/supabase.js HTTP/1.1" 200 -
+127.0.0.1 - - [18/Jun/2026 01:12:19] "GET /dashboard.html HTTP/1.1" 200 -
+127.0.0.1 - - [18/Jun/2026 01:12:19] "GET /css/style.css HTTP/1.1" 200 -
+127.0.0.1 - - [18/Jun/2026 01:12:19] "GET /js/dashboard.js HTTP/1.1" 200 -
+127.0.0.1 - - [18/Jun/2026 01:12:19] "GET /js/auth.js HTTP/1.1" 200 -
+127.0.0.1 - - [18/Jun/2026 01:12:21] "GET /cliente_lista.html HTTP/1.1" 200 -
+127.0.0.1 - - [18/Jun/2026 01:12:21] "GET /css/style.css HTTP/1.1" 200 -

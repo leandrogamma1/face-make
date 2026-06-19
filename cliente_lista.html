@@ -39,7 +39,24 @@
     // [SEGURANÇA]
     // garante que apenas staff acesse esta página
     const profile = await requireRole(["admin","maquiadora","secretaria"]);
-    if (!profile) return;
+
+    if (profile) {
+      init();
+    }
+
+    function init() {
+
+    /**
+     * Debounce para limitar a frequência de execução de uma função.
+     * Melhora a performance ao evitar re-renderizações excessivas durante a digitação.
+     */
+    function debounce(func, wait) {
+      let timeout;
+      return function(...args) {
+        clearTimeout(timeout);
+        timeout = setTimeout(() => func.apply(this, args), wait);
+      };
+    }
 
     /**
      * Renderiza lista de clientes
@@ -114,9 +131,9 @@
     }
 
     /**
-     * Busca cliente por nome
+     * Busca cliente por nome (com debounce de 300ms)
      */
-    busca.addEventListener("input", () => {
+    busca.addEventListener("input", debounce(() => {
 
       const q = busca.value.trim().toLowerCase();
 
@@ -129,7 +146,7 @@
 
       render(filtered);
 
-    });
+    }, 300));
 
     /**
      * Botão novo cliente
@@ -141,6 +158,7 @@
         window.location.href = "cliente_novo.html";
 
       });
+    }
 
   </script>
 

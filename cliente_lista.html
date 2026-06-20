@@ -32,35 +32,37 @@
     import { requireRole } from "./js/guard.js";
     import { listClientes } from "./js/clientes.js";
 
-    const lista = document.getElementById("lista");
-    const msg = document.getElementById("msg");
-    const busca = document.getElementById("busca");
+    async function init() {
+      const lista = document.getElementById("lista");
+      const msg = document.getElementById("msg");
+      const busca = document.getElementById("busca");
 
-    // [SEGURANÇA]
-    // garante que apenas staff acesse esta página
-    const profile = await requireRole(["admin","maquiadora","secretaria"]);
-    if (!profile) return;
+      // [SEGURANÇA]
+      // garante que apenas staff acesse esta página
+      const profile = await requireRole(["admin","maquiadora","secretaria"]);
+      if (!profile) return;
 
     /**
      * Renderiza lista de clientes
+     * [BOLT OPTIMIZATION] Use DocumentFragment to batch DOM updates and minimize layout thrashing.
      */
     function render(items) {
-
       lista.innerHTML = "";
 
       if (!items.length) {
-
         const p = document.createElement("p");
         p.textContent = "Nenhum cliente cadastrado.";
-
         lista.appendChild(p);
         return;
       }
 
-      for (const c of items) {
+      const fragment = document.createDocumentFragment();
 
+      for (const c of items) {
         const card = document.createElement("div");
         card.className = "cardlink";
+        // [BOLT OPTIMIZATION] Use data attribute for event delegation.
+        card.dataset.id = c.id;
 
         const nome = document.createElement("strong");
         nome.textContent = c.nome;
@@ -87,60 +89,62 @@
         card.appendChild(document.createElement("br"));
         card.appendChild(alergia);
 
-        card.addEventListener("click", () => {
-          window.location.href =
-            `cliente_detalhe.html?id=${encodeURIComponent(c.id)}`;
-        });
-
-        lista.appendChild(card);
+        // [BOLT OPTIMIZATION] Removed individual event listener in favor of delegation on the parent.
+        fragment.appendChild(card);
       }
+
+      lista.appendChild(fragment);
     }
+
+    // [BOLT OPTIMIZATION] Event delegation to reduce memory overhead and improve performance.
+    lista.addEventListener("click", (e) => {
+      const card = e.target.closest(".cardlink");
+      if (card && card.dataset.id) {
+        window.location.href = `cliente_detalhe.html?id=${encodeURIComponent(card.dataset.id)}`;
+      }
+    });
 
     let all = [];
 
     try {
-
       all = await listClientes();
-
       render(all);
-
     } catch (e) {
-
       // [MELHORIA]
       // mensagem de erro amigável
       msg.textContent =
         e?.message ?? "Erro ao carregar clientes.";
-
     }
 
     /**
      * Busca cliente por nome
+     * [BOLT OPTIMIZATION] Debounce search to avoid expensive re-renders on every keystroke.
      */
+    let searchTimeout;
     busca.addEventListener("input", () => {
-
-      const q = busca.value.trim().toLowerCase();
-
-      const filtered =
-        all.filter(x =>
-          (x.nome || "")
-            .toLowerCase()
-            .includes(q)
+      clearTimeout(searchTimeout);
+      searchTimeout = setTimeout(() => {
+        const q = busca.value.trim().toLowerCase();
+        const filtered = all.filter(x =>
+          (x.nome || "").toLowerCase().includes(q)
         );
-
-      render(filtered);
-
+        render(filtered);
+      }, 300);
     });
 
-    /**
-     * Botão novo cliente
-     */
-    document
-      .getElementById("btnNovo")
-      .addEventListener("click", () => {
+      /**
+       * Botão novo cliente
+       */
+      document
+        .getElementById("btnNovo")
+        .addEventListener("click", () => {
 
-        window.location.href = "cliente_novo.html";
+          window.location.href = "cliente_novo.html";
 
-      });
+        });
+    }
+
+    init();
 
   </script>
 

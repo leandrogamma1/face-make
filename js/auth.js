@@ -1,10 +1,17 @@
 // js/auth.js
 import { supabase } from "./supabase.js";
 
+const PROFILE_CACHE_KEY = 'bolt_profile_cache';
+
 /**
  * Cria conta (role default = 'cliente' via trigger no banco)
  */
 export async function signUp(email, password, nome) {
+  // Clear cache on signup to avoid stale data from previous session
+  try {
+    sessionStorage.removeItem(PROFILE_CACHE_KEY);
+  } catch (e) {}
+
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
@@ -18,6 +25,11 @@ export async function signUp(email, password, nome) {
  * Login com email/senha
  */
 export async function signIn(email, password) {
+  // Clear cache on signin
+  try {
+    sessionStorage.removeItem(PROFILE_CACHE_KEY);
+  } catch (e) {}
+
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) throw error;
   return data;
@@ -27,6 +39,11 @@ export async function signIn(email, password) {
  * Logout
  */
 export async function signOut() {
+  // Clear cache on signout
+  try {
+    sessionStorage.removeItem(PROFILE_CACHE_KEY);
+  } catch (e) {}
+
   const { error } = await supabase.auth.signOut();
   if (error) throw error;
 }
@@ -61,21 +78,45 @@ export async function updatePassword(newPassword) {
 
 /**
  * Busca o profile do usuário logado
+ * Implementa cache em sessionStorage para evitar requisições redundantes ao banco.
  * (com "retry" para evitar falha intermitente logo após signup)
  */
-export async function getMyProfile({ retries = 6, delayMs = 250 } = {}) {
-  const session = await getSession();
-  if (!session) return null;
+export async function getMyProfile({ session = null, retries = 6, delayMs = 250 } = {}) {
+  // [OTIMIZAÇÃO BOLT]
+  // Obtém a sessão uma única vez para validação de cache e consultas.
+  const activeSession = session || await getSession();
+  if (!activeSession) return null;
+
+  // Verifica cache antes de consultar o banco de dados.
+  // Reduz latência e número de requisições em navegações subsequentes.
+  try {
+    const cached = sessionStorage.getItem(PROFILE_CACHE_KEY);
+    if (cached) {
+      const parsed = JSON.parse(cached);
+      // Valida se o cache pertence ao usuário atual
+      if (parsed.user_id === activeSession.user.id) {
+        return parsed;
+      }
+    }
+  } catch (e) {
+    // sessionStorage pode estar indisponível ou cheio; ignora erro e segue fluxo normal
+  }
 
   for (let i = 0; i < retries; i++) {
     const { data, error } = await supabase
       .from("profiles")
       .select("user_id, role, nome, telefone")
-      .eq("user_id", session.user.id)
+      .eq("user_id", activeSession.user.id)
       .maybeSingle();
 
     // maybeSingle() não estoura se não achar
-    if (!error && data) return data;
+    if (!error && data) {
+      // Salva no cache para uso futuro
+      try {
+        sessionStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(data));
+      } catch (e) {}
+      return data;
+    }
 
     // se deu erro de RLS/permissão, não adianta retry
     if (error && !String(error.message || "").toLowerCase().includes("0 rows")) {

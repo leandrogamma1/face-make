@@ -1,0 +1,3 @@
+## 2025-05-15 - User Profile Caching
+**Learning:** The 'profiles' table is queried on every page load via 'guard.js' to check roles. Since profiles are created via a database trigger after signup, the app already uses a retry loop in 'getMyProfile'. Repeatedly querying this table and re-verifying the session adds unnecessary latency and network overhead.
+**Action:** Implemented 'sessionStorage' caching for the profile record and optimized 'getMyProfile' to reuse existing session objects. This reduces Time to Interactive (TTI) on subsequent page loads by eliminating at least one database RTT and redundant session lookups.

@@ -26,7 +26,9 @@ function addCard(texto) {
       return;
     }
 
-    const profile = await getMyProfile();
+    // [OTIMIZAÇÃO BOLT]
+    // Passa a sessão já obtida para evitar que getMyProfile chame getSession() novamente.
+    const profile = await getMyProfile({ session });
     if (!profile) {
       msg.textContent = "Não foi possível carregar seu perfil. Tente sair e entrar novamente.";
       return;

@@ -30,6 +30,10 @@ create table if not exists public.clientes (
   updated_at timestamptz not null default now()
 );
 
+-- Bolt: Otimiza listagem por data de criação (usado em listClientes)
+create index if not exists idx_clientes_created_at_desc
+on public.clientes(created_at desc);
+
 -- 3) Config do app (1 maquiadora apenas)
 create table if not exists public.app_config (
   id int primary key default 1,

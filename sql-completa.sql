@@ -61,6 +61,10 @@ on public.clientes(email);
 create index idx_clientes_status
 on public.clientes(status);
 
+-- Bolt: Otimiza listagem por data de criação (usado em listClientes)
+create index idx_clientes_created_at_desc
+on public.clientes(created_at desc);
+
 -- =========================================
 -- ANALISES
 -- =========================================

@@ -26,7 +26,8 @@ function addCard(texto) {
       return;
     }
 
-    const profile = await getMyProfile();
+    // Bolt: Repassa a session para evitar o getSession() interno redundante
+    const profile = await getMyProfile({ existingSession: session });
     if (!profile) {
       msg.textContent = "Não foi possível carregar seu perfil. Tente sair e entrar novamente.";
       return;

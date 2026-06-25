@@ -32,7 +32,8 @@ export async function requireRole(allowedRoles) {
   if (!session) return null;
 
   // Busca o profile do usuário
-  const profile = await getMyProfile();
+  // ⚡ Optimization: Pass existing session to avoid redundant fetch
+  const profile = await getMyProfile({ session });
 
   // [SEGURANÇA]
   // Caso o profile ainda não exista (raro mas possível logo após signup),

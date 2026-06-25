@@ -5,6 +5,9 @@ import { supabase } from "./supabase.js";
  * Cria conta (role default = 'cliente' via trigger no banco)
  */
 export async function signUp(email, password, nome) {
+  // Clear profile cache on sign up to prevent stale data
+  try { sessionStorage.removeItem('bolt_profile_cache'); } catch (e) {}
+
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
@@ -18,6 +21,9 @@ export async function signUp(email, password, nome) {
  * Login com email/senha
  */
 export async function signIn(email, password) {
+  // Clear profile cache on sign in to prevent stale data
+  try { sessionStorage.removeItem('bolt_profile_cache'); } catch (e) {}
+
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) throw error;
   return data;
@@ -27,6 +33,9 @@ export async function signIn(email, password) {
  * Logout
  */
 export async function signOut() {
+  // Clear profile cache on sign out
+  try { sessionStorage.removeItem('bolt_profile_cache'); } catch (e) {}
+
   const { error } = await supabase.auth.signOut();
   if (error) throw error;
 }
@@ -62,20 +71,46 @@ export async function updatePassword(newPassword) {
 /**
  * Busca o profile do usuário logado
  * (com "retry" para evitar falha intermitente logo após signup)
+ * ⚡ Optimization: Implements sessionStorage caching and optional session reuse.
  */
-export async function getMyProfile({ retries = 6, delayMs = 250 } = {}) {
-  const session = await getSession();
-  if (!session) return null;
+export async function getMyProfile({ retries = 6, delayMs = 250, session = null } = {}) {
+  // Reuse provided session or fetch current one
+  const activeSession = session || await getSession();
+  if (!activeSession) return null;
+
+  const CACHE_KEY = 'bolt_profile_cache';
+
+  // Attempt to load from cache first to avoid redundant DB requests
+  try {
+    const cached = sessionStorage.getItem(CACHE_KEY);
+    if (cached) {
+      const parsed = JSON.parse(cached);
+      // Ensure the cached profile belongs to the current user
+      if (parsed && parsed.user_id === activeSession.user.id) {
+        return parsed;
+      }
+    }
+  } catch (e) {
+    // Silently fail cache read errors
+  }
 
   for (let i = 0; i < retries; i++) {
     const { data, error } = await supabase
       .from("profiles")
       .select("user_id, role, nome, telefone")
-      .eq("user_id", session.user.id)
+      .eq("user_id", activeSession.user.id)
       .maybeSingle();
 
     // maybeSingle() não estoura se não achar
-    if (!error && data) return data;
+    if (!error && data) {
+      // ⚡ Optimization: Store in cache for subsequent requests
+      try {
+        sessionStorage.setItem(CACHE_KEY, JSON.stringify(data));
+      } catch (e) {
+        // Silently fail cache write errors (e.g. quota exceeded)
+      }
+      return data;
+    }
 
     // se deu erro de RLS/permissão, não adianta retry
     if (error && !String(error.message || "").toLowerCase().includes("0 rows")) {

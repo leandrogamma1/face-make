@@ -26,7 +26,8 @@ function addCard(texto) {
       return;
     }
 
-    const profile = await getMyProfile();
+    // ⚡ Optimization: Pass existing session to avoid redundant fetch
+    const profile = await getMyProfile({ session });
     if (!profile) {
       msg.textContent = "Não foi possível carregar seu perfil. Tente sair e entrar novamente.";
       return;

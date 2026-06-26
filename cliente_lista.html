@@ -36,6 +36,19 @@
     const msg = document.getElementById("msg");
     const busca = document.getElementById("busca");
 
+    /**
+     * Debounce utility to limit execution frequency
+     * @param {Function} func - The function to debounce
+     * @param {number} wait - The delay in milliseconds
+     */
+    function debounce(func, wait) {
+      let timeout;
+      return function(...args) {
+        clearTimeout(timeout);
+        timeout = setTimeout(() => func.apply(this, args), wait);
+      };
+    }
+
     // [SEGURANÇA]
     // garante que apenas staff acesse esta página
     const profile = await requireRole(["admin","maquiadora","secretaria"]);
@@ -115,8 +128,11 @@
 
     /**
      * Busca cliente por nome
+     * [OTIMIZAÇÃO BOLT]
+     * Adicionado debounce de 300ms para evitar re-renderizações excessivas da lista
+     * durante a digitação, melhorando a responsividade da interface.
      */
-    busca.addEventListener("input", () => {
+    busca.addEventListener("input", debounce(() => {
 
       const q = busca.value.trim().toLowerCase();
 
@@ -129,7 +145,7 @@
 
       render(filtered);
 
-    });
+    }, 300));
 
     /**
      * Botão novo cliente

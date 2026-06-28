@@ -27,6 +27,15 @@ export async function signIn(email, password) {
  * Logout
  */
 export async function signOut() {
+  const session = await getSession();
+  if (session?.user?.id) {
+    try {
+      sessionStorage.removeItem(`sb_profile_${session.user.id}`);
+    } catch (e) {
+      console.warn("Erro ao limpar cache do profile:", e);
+    }
+  }
+
   const { error } = await supabase.auth.signOut();
   if (error) throw error;
 }
@@ -62,10 +71,24 @@ export async function updatePassword(newPassword) {
 /**
  * Busca o profile do usuário logado
  * (com "retry" para evitar falha intermitente logo após signup)
+ * [OTIMIZAÇÃO BOLT] Implementa cache em sessionStorage para evitar múltiplas requisições em MPA.
+ * Reduz latência em ~1 RTT por navegação.
  */
 export async function getMyProfile({ retries = 6, delayMs = 250 } = {}) {
   const session = await getSession();
   if (!session) return null;
+
+  const cacheKey = `sb_profile_${session.user.id}`;
+
+  // Tenta recuperar do cache primeiro
+  try {
+    const cached = sessionStorage.getItem(cacheKey);
+    if (cached) {
+      return JSON.parse(cached);
+    }
+  } catch (e) {
+    console.warn("Erro ao ler cache do profile:", e);
+  }
 
   for (let i = 0; i < retries; i++) {
     const { data, error } = await supabase
@@ -75,7 +98,15 @@ export async function getMyProfile({ retries = 6, delayMs = 250 } = {}) {
       .maybeSingle();
 
     // maybeSingle() não estoura se não achar
-    if (!error && data) return data;
+    if (!error && data) {
+      // Salva no cache
+      try {
+        sessionStorage.setItem(cacheKey, JSON.stringify(data));
+      } catch (e) {
+        console.warn("Erro ao salvar cache do profile:", e);
+      }
+      return data;
+    }
 
     // se deu erro de RLS/permissão, não adianta retry
     if (error && !String(error.message || "").toLowerCase().includes("0 rows")) {

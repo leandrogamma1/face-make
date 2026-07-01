@@ -1,0 +1,3 @@
+## 2025-05-15 - User Profile Caching in MPA
+**Learning:** In a Multi-Page Application (MPA) using Supabase Auth, fetching the user profile on every page load for role-based access control (RBAC) creates significant latency (1 RTT per navigation). sessionStorage is an ideal low-overhead cache for this data as it persists across refreshes but is scoped to the tab.
+**Action:** Always implement a caching layer (like sessionStorage) for session-persistent data that is required across multiple pages in an MPA to minimize network round-trips. Ensure the cache is keyed by user ID and cleared on sign-out.

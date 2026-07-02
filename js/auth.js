@@ -27,6 +27,12 @@ export async function signIn(email, password) {
  * Logout
  */
 export async function signOut() {
+  // BOLT: Clear profile cache on sign out to prevent stale data for next user
+  const session = await getSession();
+  if (session?.user?.id) {
+    sessionStorage.removeItem(`sb_profile_${session.user.id}`);
+  }
+
   const { error } = await supabase.auth.signOut();
   if (error) throw error;
 }
@@ -67,6 +73,16 @@ export async function getMyProfile({ retries = 6, delayMs = 250 } = {}) {
   const session = await getSession();
   if (!session) return null;
 
+  // BOLT: Cache profile in sessionStorage to reduce redundant Supabase queries
+  // Expected impact: Saves ~1 RTT per page load/navigation
+  const cacheKey = `sb_profile_${session.user.id}`;
+  try {
+    const cached = sessionStorage.getItem(cacheKey);
+    if (cached) return JSON.parse(cached);
+  } catch (e) {
+    console.warn("Error reading profile cache:", e);
+  }
+
   for (let i = 0; i < retries; i++) {
     const { data, error } = await supabase
       .from("profiles")
@@ -75,7 +91,14 @@ export async function getMyProfile({ retries = 6, delayMs = 250 } = {}) {
       .maybeSingle();
 
     // maybeSingle() não estoura se não achar
-    if (!error && data) return data;
+    if (!error && data) {
+      try {
+        sessionStorage.setItem(cacheKey, JSON.stringify(data));
+      } catch (e) {
+        console.warn("Error saving profile cache:", e);
+      }
+      return data;
+    }
 
     // se deu erro de RLS/permissão, não adianta retry
     if (error && !String(error.message || "").toLowerCase().includes("0 rows")) {
